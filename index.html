@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PHYSICAL EDUCATION BY ADITYA SIR — Mock Test Portal</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  body{font-family:Inter,'Noto Sans Devanagari',system-ui,sans-serif}
+  .hi{font-family:'Noto Sans Devanagari',Inter,sans-serif}
+  .pal-btn{width:100%;aspect-ratio:1/1;font-size:11px;font-weight:600;border-radius:6px}
+  .fade-in{animation:fi .25s ease}
+  @keyframes fi{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .spin{animation:sp 1s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  input:focus,select:focus,textarea:focus{outline:none;box-shadow:0 0 0 3px rgba(37,99,235,.25)}
+  .scroll-x{overflow-x:auto}
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+<header id="hdr" class="bg-gradient-to-r from-blue-800 via-indigo-800 to-blue-900 text-white shadow"></header>
+<main id="app" class="max-w-6xl mx-auto px-3 sm:px-4 py-5"></main>
+<footer class="text-center text-xs text-slate-400 py-6">© PHYSICAL EDUCATION BY ADITYA SIR · Bilingual PE Mock Test Portal</footer>
+<div id="toasts" class="fixed bottom-4 right-4 z-[60] space-y-2 w-[92vw] max-w-sm"></div>
+<div id="modal"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   UTILITIES
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function hashStr(s){let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return (h2>>>0).toString(36)+(h1>>>0).toString(36);}
+function seedOf(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function rng(seed){let a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function shuffle(arr,r){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+const fmtDate = t => t ? new Date(t).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}) : '—';
+const fmtDur = ms => {const s=Math.max(0,Math.floor(ms/1000));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':':'')+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0');};
+const uid = p => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+
+/* =====================================================================
+   STORAGE
+   ===================================================================== */
+const K = {students:'pe_students',attempts:'pe_attempts',coupons:'pe_coupons',ulog:'pe_unlock_log',admin:'pe_admin',gbank:'pe_google_bank',session:'pe_session',dedup:e=>'pe_dedup_'+e};
+const LS = {
+  get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){toast('Storage error / स्टोरेज त्रुटि: '+e.message,'error');return false;}},
+  del(k){try{localStorage.removeItem(k);}catch(e){}}
+};
+const getStudents=()=>LS.get(K.students,{});
+const setStudents=v=>LS.set(K.students,v);
+const getAttempts=()=>LS.get(K.attempts,[]);
+const setAttempts=v=>LS.set(K.attempts,v);
+const getCoupons=()=>LS.get(K.coupons,[]);
+const setCoupons=v=>LS.set(K.coupons,v);
+const getULog=()=>LS.get(K.ulog,[]);
+const setULog=v=>LS.set(K.ulog,v);
+const getGBank=()=>LS.get(K.gbank,{});
+const setGBank=v=>LS.set(K.gbank,v);
+function getAdmin(){return Object.assign({passcode:'ADITYA_ADMIN',geminiKey:'',model:'gemini-2.5-flash',autoFetch:true,fetchCount:25},LS.get(K.admin,{}));}
+const setAdmin=v=>LS.set(K.admin,v);
+function getDedup(email){const d=LS.get(K.dedup(email),null)||{};return {globalSeenIds:d.globalSeenIds||[],globalSeenConcepts:d.globalSeenConcepts||[],seenIdsByExam:d.seenIdsByExam||{}};}
+const setDedup=(email,v)=>LS.set(K.dedup(email),v);
+
+/* =====================================================================
+   TOASTS & MODALS
+   ===================================================================== */
+function toast(msg,type='info',ms=3800){
+  const box=$('#toasts'); if(!box) return;
+  const col={info:'bg-slate-900',success:'bg-emerald-600',error:'bg-rose-600',warn:'bg-amber-600'}[type]||'bg-slate-900';
+  const el=document.createElement('div');
+  el.className=`${col} text-white text-sm rounded-xl shadow-lg px-4 py-3 fade-in`;
+  el.textContent=msg; box.appendChild(el);
+  setTimeout(()=>{el.style.opacity='0';el.style.transition='opacity .3s';setTimeout(()=>el.remove(),320);},ms);
+}
+function modal(html){$('#modal').innerHTML=`<div class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 fade-in"><div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">${html}</div></div>`;}
+function closeModal(){$('#modal').innerHTML='';}
+function confirmModal(title,body,okText='Confirm / पुष्टि करें',danger=false){
+  return new Promise(res=>{
+    modal(`<h3 class="text-lg font-bold mb-2">${title}</h3><div class="text-sm text-slate-600 mb-5">${body}</div>
+      <div class="flex justify-end gap-2"><button id="mNo" class="px-4 py-2 rounded-lg border">Cancel / रद्द करें</button>
+      <button id="mYes" class="px-4 py-2 rounded-lg text-white ${danger?'bg-rose-600':'bg-blue-700'}">${okText}</button></div>`);
+    $('#mNo').onclick=()=>{closeModal();res(false);};
+    $('#mYes').onclick=()=>{closeModal();res(true);};
+  });
+}
+function loading(on,text=''){
+  if(!on){closeModal();return;}
+  modal(`<div class="flex items-center gap-4"><svg class="spin w-8 h-8 text-blue-700" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity=".25"/><path d="M22 12a10 10 0 0 0-10-10" stroke="currentColor" stroke-width="3"/></svg><div class="text-sm">${text}</div></div>`);
+}
+
+/* =====================================================================
+   SYLLABUS: DOMAINS & EXAM BATCHES
+   ===================================================================== */
+const DOMAINS = {
+  hist:['Principles & History','सिद्धांत एवं इतिहास'],
+  anat:['Anatomy & Physiology','शरीर रचना एवं क्रिया विज्ञान'],
+  kine:['Kinesiology & Biomechanics','काइनेसियोलॉजी एवं बायोमैकेनिक्स'],
+  train:['Sports Training','खेल प्रशिक्षण'],
+  psy:['Sports Psychology & Sociology','खेल मनोविज्ञान एवं समाजशास्त्र'],
+  test:['Test & Measurement','परीक्षण एवं मापन'],
+  health:['Health Education & First Aid','स्वास्थ्य शिक्षा एवं प्राथमिक चिकित्सा'],
+  admin:['Organization & Administration','संगठन एवं प्रशासन'],
+  rules:['Rules & Measurements of Games','खेलों के नियम एवं माप']
+};
+const BATCHES = [
+  {id:'dsssb',  en:'DSSSB Physical Education',        hi:'डीएसएसएसबी शारीरिक शिक्षा',         g:'from-sky-500 to-blue-700',     w:{hist:12,anat:12,kine:8,train:12,psy:10,test:10,health:12,admin:8,rules:16}},
+  {id:'htettgt',en:'HTET TGT Physical Education',     hi:'एचटीईटी टीजीटी शारीरिक शिक्षा',     g:'from-emerald-500 to-teal-700', w:{hist:12,anat:12,kine:8,train:12,psy:10,test:8,health:14,admin:8,rules:16}},
+  {id:'htetpgt',en:'HTET PGT Physical Education',     hi:'एचटीईटी पीजीटी शारीरिक शिक्षा',     g:'from-teal-500 to-cyan-700',    w:{hist:10,anat:14,kine:12,train:14,psy:12,test:10,health:10,admin:8,rules:10}},
+  {id:'ugcnet', en:'UGC NET Physical Education',      hi:'यूजीसी नेट शारीरिक शिक्षा',          g:'from-violet-500 to-indigo-700',w:{hist:10,anat:12,kine:12,train:12,psy:12,test:16,health:8,admin:10,rules:8}},
+  {id:'uptgt',  en:'UP TGT Physical Education',       hi:'यूपी टीजीटी शारीरिक शिक्षा',         g:'from-orange-500 to-rose-600',  w:{hist:14,anat:12,kine:8,train:10,psy:10,test:8,health:14,admin:8,rules:16}},
+  {id:'uppgt',  en:'UP PGT Physical Education',       hi:'यूपी पीजीटी शारीरिक शिक्षा',         g:'from-rose-500 to-pink-700',    w:{hist:12,anat:14,kine:10,train:12,psy:12,test:10,health:10,admin:8,rules:12}},
+  {id:'oavs',   en:'Odisha OAVS Physical Education',  hi:'ओडिशा ओएवीएस शारीरिक शिक्षा',       g:'from-amber-500 to-orange-700', w:{hist:12,anat:12,kine:8,train:12,psy:10,test:10,health:12,admin:8,rules:16}}
+];
+const batchById = id => BATCHES.find(b=>b.id===id);
+
+/* =====================================================================
+   BILINGUAL QUESTION BANK — FACT TABLES
+   rows: [keyEn, keyHi, valueEn, valueHi, noteEn?, noteHi?]
+   q = forward template, r = reverse template (auto-used only when key & value are unique)
+   ===================================================================== */
+const TABLES = [
+/* ---------------- HISTORY & PRINCIPLES ---------------- */
+{id:'founders',d:'hist',q:['Who is known as the “{k}”?','“{k}” किसे कहा जाता है?'],r:['{v} is popularly known as the:','{v} को किस रूप में जाना जाता है?'],rows:[
+ ['Father of the Modern Olympic Games','आधुनिक ओलंपिक खेलों के जनक','Pierre de Coubertin','पियरे डी कुबर्तिन','He revived the Olympics; the first modern Games were held in Athens in 1896.','उन्होंने ओलंपिक को पुनर्जीवित किया; पहले आधुनिक ओलंपिक 1896 में एथेंस में हुए।'],
+ ['Father of Physical Education in India','भारत में शारीरिक शिक्षा के जनक','H.C. Buck','एच.सी. बक','He founded the YMCA College of Physical Education, Chennai in 1920.','उन्होंने 1920 में वाई.एम.सी.ए. कॉलेज ऑफ फिजिकल एजुकेशन, चेन्नई की स्थापना की।'],
+ ['Father of German Gymnastics (Turnvater)','जर्मन जिम्नास्टिक के जनक (टर्नवाटर)','Friedrich Ludwig Jahn','फ्रेडरिक लुडविग जान'],
+ ['Father of Swedish Gymnastics','स्वीडिश जिम्नास्टिक के जनक','Per Henrik Ling','पर हेनरिक लिंग'],
+ ['Father of Kinesiology','काइनेसियोलॉजी के जनक','Aristotle','अरस्तू'],
+ ['Father of Sports Psychology (USA)','खेल मनोविज्ञान के जनक (अमेरिका)','Coleman R. Griffith','कोलमैन आर. ग्रिफिथ'],
+ ['Father of Medicine','चिकित्सा शास्त्र के जनक','Hippocrates','हिप्पोक्रेट्स'],
+ ['Father of Yoga (author of the Yoga Sutras)','योग के जनक (योग सूत्र के रचयिता)','Maharishi Patanjali','महर्षि पतंजलि'],
+ ['Father of Modern Anatomy','आधुनिक शरीर रचना विज्ञान के जनक','Andreas Vesalius','एंड्रियास वेसेलियस'],
+ ['Inventor of Basketball (1891)','बास्केटबॉल के आविष्कारक (1891)','James Naismith','जेम्स नाइस्मिथ'],
+ ['Inventor of Volleyball (1895)','वॉलीबॉल के आविष्कारक (1895)','William G. Morgan','विलियम जी. मॉर्गन'],
+ ['Father of Aerobics','एरोबिक्स के जनक','Kenneth H. Cooper','केनेथ एच. कूपर'],
+ ['Wizard of Hockey','हॉकी के जादूगर','Major Dhyan Chand','मेजर ध्यानचंद','His birthday, 29 August, is celebrated as National Sports Day.','उनका जन्मदिन 29 अगस्त राष्ट्रीय खेल दिवस के रूप में मनाया जाता है।'],
+ ['Flying Sikh','फ्लाइंग सिख','Milkha Singh','मिल्खा सिंह'],
+ ['Payyoli Express (Golden Girl of Indian athletics)','पय्योली एक्सप्रेस (भारतीय एथलेटिक्स की गोल्डन गर्ल)','P.T. Usha','पी.टी. उषा'],
+ ['Magnificent Mary','मैग्निफिसेंट मैरी','M.C. Mary Kom','एम.सी. मैरी कॉम']
+]},
+{id:'origin',d:'hist',q:['In which country did {k} originate (in its modern form)?','{k} की उत्पत्ति (आधुनिक रूप में) किस देश में हुई?'],rows:[
+ ['Judo','जूडो','Japan','जापान','Founded by Jigoro Kano in 1882.','जिगोरो कानो ने 1882 में स्थापना की।'],['Taekwondo','ताइक्वांडो','South Korea','दक्षिण कोरिया'],['Karate','कराटे','Japan','जापान'],
+ ['Volleyball','वॉलीबॉल','USA','संयुक्त राज्य अमेरिका'],['Basketball','बास्केटबॉल','USA','संयुक्त राज्य अमेरिका'],['Football (soccer)','फुटबॉल','England','इंग्लैंड'],
+ ['Cricket','क्रिकेट','England','इंग्लैंड'],['Table Tennis','टेबल टेनिस','England','इंग्लैंड'],['Kabaddi','कबड्डी','India','भारत'],['Kho-Kho','खो-खो','India','भारत'],
+ ['Polo (modern)','पोलो (आधुनिक)','India','भारत','Modern polo developed from the game played in Manipur.','आधुनिक पोलो मणिपुर में खेले जाने वाले खेल से विकसित हुआ।'],['Wushu','वुशु','China','चीन'],['Squash','स्क्वैश','England','इंग्लैंड'],
+ ['Ice Hockey','आइस हॉकी','Canada','कनाडा'],['Rugby','रग्बी','England','इंग्लैंड'],['Baseball','बेसबॉल','USA','संयुक्त राज्य अमेरिका'],['Sumo wrestling','सूमो कुश्ती','Japan','जापान']
+],x:[['France','फ्रांस'],['Germany','जर्मनी'],['Australia','ऑस्ट्रेलिया']]},
+{id:'olyhost',d:'hist',q:['Which city is/was the host of the {k} Summer Olympic Games?','{k} ग्रीष्मकालीन ओलंपिक खेलों का मेजबान शहर कौन-सा है/था?'],r:['{v} hosted (or will host) the Summer Olympics of which year?','{v} किस वर्ष के ग्रीष्मकालीन ओलंपिक का मेजबान है/था?'],rows:[
+ ['1896','1896','Athens','एथेंस','First modern Olympics.','पहले आधुनिक ओलंपिक।'],['1900','1900','Paris','पेरिस','Women participated for the first time.','पहली बार महिलाओं ने भाग लिया।'],['1904','1904','St. Louis','सेंट लुइस'],['1908','1908','London','लंदन'],['1912','1912','Stockholm','स्टॉकहोम'],
+ ['1920','1920','Antwerp','एंटवर्प','Olympic flag and oath introduced.','ओलंपिक ध्वज और शपथ की शुरुआत।'],['1924','1924','Paris','पेरिस'],['1928','1928','Amsterdam','एम्स्टर्डम','India won its first Olympic hockey gold.','भारत ने पहला ओलंपिक हॉकी स्वर्ण जीता।'],['1932','1932','Los Angeles','लॉस एंजेलिस'],
+ ['1936','1936','Berlin','बर्लिन','Torch relay introduced.','मशाल रिले की शुरुआत।'],['1948','1948','London','लंदन'],['1952','1952','Helsinki','हेलसिंकी','K.D. Jadhav won wrestling bronze.','के.डी. जाधव ने कुश्ती में कांस्य जीता।'],['1956','1956','Melbourne','मेलबर्न'],['1960','1960','Rome','रोम'],
+ ['1964','1964','Tokyo','टोक्यो'],['1968','1968','Mexico City','मेक्सिको सिटी'],['1972','1972','Munich','म्यूनिख'],['1976','1976','Montreal','मॉन्ट्रियल'],['1980','1980','Moscow','मॉस्को'],['1984','1984','Los Angeles','लॉस एंजेलिस'],
+ ['1988','1988','Seoul','सियोल'],['1992','1992','Barcelona','बार्सिलोना'],['1996','1996','Atlanta','अटलांटा'],['2000','2000','Sydney','सिडनी'],['2004','2004','Athens','एथेंस'],['2008','2008','Beijing','बीजिंग','Abhinav Bindra won India’s first individual gold.','अभिनव बिंद्रा ने भारत का पहला व्यक्तिगत स्वर्ण जीता।'],
+ ['2012','2012','London','लंदन'],['2016','2016','Rio de Janeiro','रियो डी जेनेरो'],['2020 (held in 2021)','2020 (2021 में आयोजित)','Tokyo','टोक्यो'],['2024','2024','Paris','पेरिस'],['2028','2028','Los Angeles','लॉस एंजेलिस'],['2032','2032','Brisbane','ब्रिस्बेन']
+]},
+{id:'asiahost',d:'hist',q:['Which city is/was the host of the {k} Asian Games?','{k} एशियाई खेलों का मेजबान शहर कौन-सा है/था?'],r:['{v} hosted the Asian Games of which year?','{v} ने किस वर्ष के एशियाई खेलों की मेजबानी की?'],rows:[
+ ['1951 (1st)','1951 (प्रथम)','New Delhi','नई दिल्ली'],['1954','1954','Manila','मनीला'],['1958','1958','Tokyo','टोक्यो'],['1962','1962','Jakarta','जकार्ता'],['1966','1966','Bangkok','बैंकॉक'],['1970','1970','Bangkok','बैंकॉक'],
+ ['1974','1974','Tehran','तेहरान'],['1978','1978','Bangkok','बैंकॉक'],['1982','1982','New Delhi','नई दिल्ली'],['1986','1986','Seoul','सियोल'],['1990','1990','Beijing','बीजिंग'],['1994','1994','Hiroshima','हिरोशिमा'],
+ ['1998','1998','Bangkok','बैंकॉक'],['2002','2002','Busan','बुसान'],['2006','2006','Doha','दोहा'],['2010','2010','Guangzhou','ग्वांगझू'],['2014','2014','Incheon','इंचियोन'],['2018','2018','Jakarta–Palembang','जकार्ता–पालेमबांग'],
+ ['2022 (held in 2023)','2022 (2023 में आयोजित)','Hangzhou','हांगझोउ'],['2026','2026','Aichi–Nagoya','आइची–नागोया']
+]},
+{id:'cwghost',d:'hist',q:['Which city is/was the host of the {k} Commonwealth Games?','{k} राष्ट्रमंडल खेलों का मेजबान शहर कौन-सा है/था?'],r:['{v} hosted the Commonwealth Games of which year?','{v} ने किस वर्ष के राष्ट्रमंडल खेलों की मेजबानी की?'],rows:[
+ ['1930 (1st)','1930 (प्रथम)','Hamilton','हैमिल्टन'],['1934','1934','London','लंदन'],['1938','1938','Sydney','सिडनी'],['1950','1950','Auckland','ऑकलैंड'],['1954','1954','Vancouver','वैंकूवर'],['1958','1958','Cardiff','कार्डिफ'],
+ ['1962','1962','Perth','पर्थ'],['1966','1966','Kingston','किंग्स्टन'],['1970','1970','Edinburgh','एडिनबर्ग'],['1974','1974','Christchurch','क्राइस्टचर्च'],['1978','1978','Edmonton','एडमोंटन'],['1982','1982','Brisbane','ब्रिस्बेन'],
+ ['1986','1986','Edinburgh','एडिनबर्ग'],['1990','1990','Auckland','ऑकलैंड'],['1994','1994','Victoria','विक्टोरिया'],['1998','1998','Kuala Lumpur','कुआलालंपुर'],['2002','2002','Manchester','मैनचेस्टर'],['2006','2006','Melbourne','मेलबर्न'],
+ ['2010','2010','Delhi','दिल्ली'],['2014','2014','Glasgow','ग्लासगो'],['2018','2018','Gold Coast','गोल्ड कोस्ट'],['2022','2022','Birmingham','बर्मिंघम'],['2026','2026','Glasgow','ग्लासगो']
+]},
+{id:'hq',d:'hist',q:['Where is the headquarters of {k}?','{k} का मुख्यालय कहाँ है?'],rows:[
+ ['the International Olympic Committee (IOC)','अंतर्राष्ट्रीय ओलंपिक समिति (IOC)','Lausanne, Switzerland','लॉज़ेन, स्विट्ज़रलैंड'],['FIFA','फीफा (FIFA)','Zurich, Switzerland','ज़्यूरिख, स्विट्ज़रलैंड'],
+ ['the International Hockey Federation (FIH)','अंतर्राष्ट्रीय हॉकी महासंघ (FIH)','Lausanne, Switzerland','लॉज़ेन, स्विट्ज़रलैंड'],['FIBA (basketball)','फीबा (बास्केटबॉल)','Mies, Switzerland','मीज़, स्विट्ज़रलैंड'],
+ ['the International Cricket Council (ICC)','अंतर्राष्ट्रीय क्रिकेट परिषद (ICC)','Dubai, UAE','दुबई, संयुक्त अरब अमीरात'],['World Athletics','वर्ल्ड एथलेटिक्स','Monaco','मोनाको'],
+ ['the Badminton World Federation (BWF)','बैडमिंटन विश्व महासंघ (BWF)','Kuala Lumpur, Malaysia','कुआलालंपुर, मलेशिया'],['the World Anti-Doping Agency (WADA)','विश्व डोपिंग रोधी एजेंसी (WADA)','Montreal, Canada','मॉन्ट्रियल, कनाडा'],
+ ['the Sports Authority of India (SAI)','भारतीय खेल प्राधिकरण (SAI)','New Delhi','नई दिल्ली'],['the Olympic Council of Asia (OCA)','एशियाई ओलंपिक परिषद (OCA)','Kuwait City, Kuwait','कुवैत सिटी, कुवैत'],
+ ['the Commonwealth Games Federation','राष्ट्रमंडल खेल महासंघ','London, UK','लंदन, ब्रिटेन'],['UEFA','यूईएफए (UEFA)','Nyon, Switzerland','न्योन, स्विट्ज़रलैंड']
+]},
+{id:'estd',d:'hist',q:['In which year was {k} established / started?','{k} की स्थापना / शुरुआत किस वर्ष हुई?'],r:['Which of the following was established / started in {v}?','निम्नलिखित में से किसकी स्थापना / शुरुआत {v} में हुई?'],rows:[
+ ['the International Olympic Committee','अंतर्राष्ट्रीय ओलंपिक समिति','1894','1894'],['FIFA','फीफा','1904','1904'],['the International Cricket Council (as Imperial Cricket Conference)','अंतर्राष्ट्रीय क्रिकेट परिषद (इंपीरियल क्रिकेट कॉन्फ्रेंस के रूप में)','1909','1909'],
+ ['the YMCA College of Physical Education, Chennai','वाई.एम.सी.ए. कॉलेज ऑफ फिजिकल एजुकेशन, चेन्नई','1920','1920'],['the Indian Olympic Association','भारतीय ओलंपिक संघ','1927','1927','Sir Dorabji Tata was its first president.','सर दोराबजी टाटा इसके पहले अध्यक्ष थे।'],
+ ['LNIPE (Lakshmibai National Institute of Physical Education), Gwalior','एलएनआईपीई (लक्ष्मीबाई राष्ट्रीय शारीरिक शिक्षा संस्थान), ग्वालियर','1957','1957'],['NIS (Netaji Subhas National Institute of Sports), Patiala','एनआईएस (नेताजी सुभाष राष्ट्रीय खेल संस्थान), पटियाला','1961 (NIS)','1961 (NIS)'],
+ ['the Arjuna Award','अर्जुन पुरस्कार','1961 (Arjuna)','1961 (अर्जुन)'],['the Sports Authority of India','भारतीय खेल प्राधिकरण','1984','1984'],['the Dronacharya Award','द्रोणाचार्य पुरस्कार','1985','1985'],
+ ['the Khel Ratna Award (now Major Dhyan Chand Khel Ratna)','खेल रत्न पुरस्कार (अब मेजर ध्यानचंद खेल रत्न)','1991–92','1991–92'],['the World Anti-Doping Agency (WADA)','विश्व डोपिंग रोधी एजेंसी (WADA)','1999','1999'],
+ ['the National Anti-Doping Agency (NADA) of India','भारत की राष्ट्रीय डोपिंग रोधी एजेंसी (NADA)','2005','2005'],['the Khelo India Games (first edition)','खेलो इंडिया खेल (पहला संस्करण)','2018','2018'],['the Fit India Movement','फिट इंडिया मूवमेंट','2019','2019','Launched on 29 August 2019.','29 अगस्त 2019 को शुरू किया गया।']
+]},
+{id:'awards',d:'hist',q:['The {k} is given for:','{k} किसके लिए दिया जाता है?'],r:['Which award is given for “{v}”?','“{v}” के लिए कौन-सा पुरस्कार दिया जाता है?'],rows:[
+ ['Arjuna Award','अर्जुन पुरस्कार','Outstanding performance by sportspersons','खिलाड़ियों के उत्कृष्ट प्रदर्शन के लिए'],
+ ['Dronacharya Award','द्रोणाचार्य पुरस्कार','Outstanding coaching','उत्कृष्ट प्रशिक्षण (कोचिंग) के लिए'],
+ ['Major Dhyan Chand Khel Ratna','मेजर ध्यानचंद खेल रत्न','India’s highest sporting honour for athletes','खिलाड़ियों के लिए भारत का सर्वोच्च खेल सम्मान'],
+ ['Maulana Abul Kalam Azad (MAKA) Trophy','मौलाना अबुल कलाम आज़ाद (MAKA) ट्रॉफी','Best overall university in inter-university sports','अंतर-विश्वविद्यालय खेलों में सर्वश्रेष्ठ समग्र विश्वविद्यालय'],
+ ['Rashtriya Khel Protsahan Puraskar','राष्ट्रीय खेल प्रोत्साहन पुरस्कार','Organisations/corporates promoting sports','खेलों को बढ़ावा देने वाले संगठन/कॉर्पोरेट'],
+ ['Tenzing Norgay National Adventure Award','तेनजिंग नोर्गे राष्ट्रीय साहसिक पुरस्कार','Achievements in adventure (land, water, air)','साहसिक गतिविधियों (भूमि, जल, वायु) में उपलब्धि']
+]},
+{id:'persons',d:'hist',q:['{k} is associated with which sport?','{k} किस खेल से संबंधित हैं?'],rows:[
+ ['Milkha Singh','मिल्खा सिंह','Athletics','एथलेटिक्स'],['Major Dhyan Chand','मेजर ध्यानचंद','Hockey','हॉकी'],['Neeraj Chopra','नीरज चोपड़ा','Javelin throw','भाला फेंक'],['Abhinav Bindra','अभिनव बिंद्रा','Shooting','निशानेबाज़ी'],
+ ['M.C. Mary Kom','एम.सी. मैरी कॉम','Boxing','मुक्केबाज़ी'],['Saina Nehwal','साइना नेहवाल','Badminton','बैडमिंटन'],['P.V. Sindhu','पी.वी. सिंधु','Badminton','बैडमिंटन'],['Sushil Kumar','सुशील कुमार','Wrestling','कुश्ती'],
+ ['Mirabai Chanu','मीराबाई चानू','Weightlifting','भारोत्तोलन'],['Viswanathan Anand','विश्वनाथन आनंद','Chess','शतरंज'],['Pankaj Advani','पंकज आडवाणी','Billiards & Snooker','बिलियर्ड्स एवं स्नूकर'],['Leander Paes','लिएंडर पेस','Tennis','टेनिस'],
+ ['Dipa Karmakar','दीपा करमाकर','Gymnastics','जिम्नास्टिक'],['Sunil Chhetri','सुनील छेत्री','Football','फुटबॉल'],['Deepika Kumari','दीपिका कुमारी','Archery','तीरंदाज़ी'],['Achanta Sharath Kamal','अचंता शरथ कमल','Table Tennis','टेबल टेनिस'],
+ ['Karnam Malleswari','कर्णम मल्लेश्वरी','Weightlifting','भारोत्तोलन'],['Manu Bhaker','मनु भाकर','Shooting','निशानेबाज़ी'],['Bajrang Punia','बजरंग पुनिया','Wrestling','कुश्ती'],['Lovlina Borgohain','लवलीना बोरगोहेन','Boxing','मुक्केबाज़ी'],['Geet Sethi','गीत सेठी','Billiards & Snooker','बिलियर्ड्स एवं स्नूकर']
+]},
+/* ---------------- ANATOMY & PHYSIOLOGY ---------------- */
+{id:'bonecount',d:'anat',q:['Number of {k} (adult human):','{k} की संख्या (वयस्क मनुष्य में):'],rows:[
+ ['bones in the skeleton','कंकाल में अस्थियाँ','206','206'],['vertebrae in the vertebral column (before fusion)','कशेरुक दंड में कशेरुकाएँ (संलयन से पहले)','33','33','After fusion of sacrum and coccyx the count is 26.','त्रिकास्थि और अनुत्रिक के संलयन के बाद संख्या 26 होती है।'],
+ ['pairs of ribs','पसलियों के जोड़े','12','12'],['bones in the skull','खोपड़ी की अस्थियाँ','22','22','8 cranial + 14 facial bones.','8 कपाल + 14 चेहरे की अस्थियाँ।'],['cervical vertebrae','ग्रीवा कशेरुकाएँ','7','7'],['lumbar vertebrae','कटि (लंबर) कशेरुकाएँ','5','5'],
+ ['bones in each hand (including wrist)','प्रत्येक हाथ की अस्थियाँ (कलाई सहित)','27','27'],['bones in each foot (including ankle)','प्रत्येक पैर की अस्थियाँ (टखने सहित)','26','26'],['permanent teeth','स्थायी दाँत','32','32'],
+ ['milk (deciduous) teeth','दूध के दाँत','20','20'],['pairs of spinal nerves','मेरु तंत्रिकाओं के जोड़े','31','31'],['chambers of the heart','हृदय के कक्ष','4','4'],['lobes of the right lung','दाएँ फेफड़े के पालि (लोब)','3','3'],
+ ['lobes of the left lung','बाएँ फेफड़े के पालि (लोब)','2','2'],['carpal bones in each wrist','प्रत्येक कलाई की कार्पल अस्थियाँ','8','8'],['tarsal bones in each ankle','प्रत्येक टखने की टार्सल अस्थियाँ','7','7']
+]},
+{id:'superl',d:'anat',q:['Which is the {k} of the human body?','मानव शरीर में {k} कौन-सा/कौन-सी है?'],r:['The {v} is the ______ of the human body.','{v} मानव शरीर का/की ______ है।'],rows:[
+ ['longest bone','सबसे लंबी अस्थि','Femur','फीमर (जांघ की हड्डी)'],['smallest bone','सबसे छोटी अस्थि','Stapes','स्टेपीज़ (कान की हड्डी)'],['largest muscle','सबसे बड़ी मांसपेशी','Gluteus maximus','ग्लूटियस मैक्सिमस'],
+ ['longest muscle','सबसे लंबी मांसपेशी','Sartorius','सार्टोरियस'],['smallest muscle','सबसे छोटी मांसपेशी','Stapedius','स्टेपीडियस'],['largest organ','सबसे बड़ा अंग','Skin','त्वचा'],
+ ['largest gland','सबसे बड़ी ग्रंथि','Liver','यकृत (लिवर)'],['largest artery','सबसे बड़ी धमनी','Aorta','महाधमनी (एओर्टा)'],['largest vein','सबसे बड़ी शिरा','Inferior vena cava','इन्फीरियर वेना कावा'],
+ ['strongest muscle (by bite force)','सबसे शक्तिशाली मांसपेशी (काटने के बल से)','Masseter','मैसेटर'],['hardest substance','सबसे कठोर पदार्थ','Tooth enamel','दाँत का इनेमल'],['longest nerve','सबसे लंबी तंत्रिका','Sciatic nerve','साइटिक तंत्रिका']
+]},
+{id:'commonbone',d:'anat',q:['What is the anatomical name of the {k}?','{k} का शारीरिक (एनाटॉमिकल) नाम क्या है?'],r:['“{v}” is the anatomical name of the:','“{v}” किसका शारीरिक नाम है?'],rows:[
+ ['thigh bone','जांघ की हड्डी','Femur','फीमर'],['collarbone','हंसली (कॉलर बोन)','Clavicle','क्लेविकल'],['shoulder blade','कंधे की फलक हड्डी','Scapula','स्कैपुला'],['kneecap','घुटने की टोपी','Patella','पटेला'],
+ ['shin bone','पिंडली की हड्डी','Tibia','टिबिया'],['breastbone','छाती की हड्डी (उरोस्थि)','Sternum','स्टर्नम'],['upper arm bone','ऊपरी बाँह की हड्डी','Humerus','ह्यूमरस'],['heel bone','एड़ी की हड्डी','Calcaneus','कैल्केनियस'],
+ ['lower jaw bone','निचले जबड़े की हड्डी','Mandible','मैंडिबल'],['thumb-side forearm bone','अग्रबाहु की अंगूठे की ओर की हड्डी','Radius','रेडियस'],['little-finger-side forearm bone','अग्रबाहु की छोटी उंगली की ओर की हड्डी','Ulna','अल्ना'],
+ ['outer (lateral) leg bone','पैर की बाहरी हड्डी','Fibula','फिबुला'],['tail bone','पूँछ की हड्डी','Coccyx','कॉक्सिक्स']
+]},
+{id:'physio',d:'anat',q:['Normal value of {k} in a healthy adult (approx.):','स्वस्थ वयस्क में {k} का सामान्य मान (लगभग):'],r:['“{v}” is the normal adult value of:','“{v}” किसका सामान्य वयस्क मान है?'],rows:[
+ ['resting heart rate','विश्राम हृदय गति','72 beats/min','72 धड़कन/मिनट'],['blood pressure','रक्तचाप','120/80 mmHg','120/80 mmHg'],['body temperature','शरीर का तापमान','37 °C (98.6 °F)','37 °C (98.6 °F)'],
+ ['respiratory rate','श्वसन दर','12–20 breaths/min','12–20 श्वास/मिनट'],['RBC lifespan','लाल रक्त कणिकाओं का जीवनकाल','120 days','120 दिन'],['total blood volume','कुल रक्त की मात्रा','5–6 litres','5–6 लीटर'],
+ ['tidal volume','टाइडल वॉल्यूम','500 mL','500 mL'],['stroke volume at rest','विश्राम पर स्ट्रोक वॉल्यूम','70 mL','70 mL'],['cardiac output at rest','विश्राम पर कार्डियक आउटपुट','5 L/min','5 लीटर/मिनट'],
+ ['blood pH','रक्त का pH','7.35–7.45','7.35–7.45'],['fasting blood glucose','उपवास रक्त शर्करा','70–100 mg/dL','70–100 mg/dL']
+]},
+{id:'hormone',d:'anat',q:['Which gland secretes {k}?','{k} का स्राव कौन-सी ग्रंथि करती है?'],rows:[
+ ['insulin','इंसुलिन','Pancreas (islets of Langerhans)','अग्न्याशय (लैंगरहैंस की द्वीपिकाएँ)'],['adrenaline','एड्रिनलिन','Adrenal medulla','एड्रिनल मेडुला'],['cortisol','कोर्टिसोल','Adrenal cortex','एड्रिनल कॉर्टेक्स'],
+ ['thyroxine','थायरोक्सिन','Thyroid gland','थायरॉइड ग्रंथि'],['growth hormone','वृद्धि हार्मोन','Pituitary gland','पीयूष (पिट्यूटरी) ग्रंथि'],['melatonin','मेलाटोनिन','Pineal gland','पीनियल ग्रंथि'],
+ ['testosterone','टेस्टोस्टेरोन','Testes','वृषण'],['parathormone','पैराथॉर्मोन','Parathyroid gland','पैराथायरॉइड ग्रंथि'],['oestrogen','एस्ट्रोजन','Ovaries','अंडाशय']
+]},
+{id:'energy',d:'anat',q:['Which energy system predominates in {k}?','{k} में कौन-सी ऊर्जा प्रणाली प्रमुख होती है?'],rows:[
+ ['a 100 m sprint','100 मीटर दौड़','ATP–PC (phosphagen) system','एटीपी–पीसी (फॉस्फेजन) प्रणाली'],['a 400 m run','400 मीटर दौड़','Anaerobic glycolysis (lactic acid system)','अवायवीय ग्लाइकोलाइसिस (लैक्टिक अम्ल प्रणाली)'],
+ ['a marathon','मैराथन','Aerobic (oxidative) system','वायवीय (ऑक्सीडेटिव) प्रणाली'],['a shot put throw','गोला फेंक','ATP–PC (phosphagen) system','एटीपी–पीसी (फॉस्फेजन) प्रणाली'],['a long-distance cycling road race','लंबी दूरी की साइकिल रोड रेस','Aerobic (oxidative) system','वायवीय (ऑक्सीडेटिव) प्रणाली']
+],x:[['Protein synthesis system','प्रोटीन संश्लेषण प्रणाली']]},
+/* ---------------- KINESIOLOGY & BIOMECHANICS ---------------- */
+{id:'joints',d:'kine',q:['Which is an example of a {k} joint?','{k} जोड़ का उदाहरण कौन-सा है?'],r:['The {v} is which type of joint?','{v} किस प्रकार का जोड़ है?'],rows:[
+ ['ball-and-socket','कंदुक-खल्लिका (बॉल एवं सॉकेट)','Shoulder joint','कंधे का जोड़'],['hinge','कब्ज़ा (हिंज)','Elbow joint','कोहनी का जोड़'],['pivot','धुरी (पिवट)','Atlanto-axial joint (neck)','एटलांटो-एक्सियल जोड़ (गर्दन)'],
+ ['saddle','काठी (सैडल)','Carpometacarpal joint of the thumb','अंगूठे का कार्पोमेटाकार्पल जोड़'],['gliding (plane)','सर्पी (ग्लाइडिंग)','Intercarpal joints','अंतरकार्पल जोड़'],['condyloid (ellipsoid)','कंडाइलॉइड (दीर्घवृत्तीय)','Wrist (radiocarpal) joint','कलाई (रेडियोकार्पल) जोड़'],
+ ['fibrous (immovable)','तंतुमय (अचल)','Sutures of the skull','खोपड़ी की सीवनें (सूचर)'],['cartilaginous (slightly movable)','उपास्थिमय (अल्पचल)','Pubic symphysis','प्यूबिक सिम्फाइसिस']
+]},
+{id:'muscact',d:'kine',q:['What is the primary action of the {k}?','{k} की मुख्य क्रिया क्या है?'],r:['Which muscle is the prime mover for “{v}”?','“{v}” के लिए मुख्य गतिकारक मांसपेशी कौन-सी है?'],rows:[
+ ['biceps brachii','बाइसेप्स ब्रैकाई','Elbow flexion','कोहनी का फ्लेक्शन (मोड़ना)'],['triceps brachii','ट्राइसेप्स ब्रैकाई','Elbow extension','कोहनी का एक्सटेंशन (सीधा करना)'],['quadriceps femoris','क्वाड्रिसेप्स फेमोरिस','Knee extension','घुटने का एक्सटेंशन'],
+ ['hamstrings','हैमस्ट्रिंग्स','Knee flexion','घुटने का फ्लेक्शन'],['deltoid','डेल्टॉइड','Shoulder abduction','कंधे का एब्डक्शन'],['gastrocnemius','गैस्ट्रोक्नेमियस','Ankle plantar flexion','टखने का प्लांटर फ्लेक्शन'],
+ ['tibialis anterior','टिबियालिस एंटीरियर','Ankle dorsiflexion','टखने का डॉर्सीफ्लेक्शन'],['diaphragm','डायाफ्राम','Inspiration (breathing in)','अंतःश्वसन (साँस अंदर लेना)'],['gluteus maximus','ग्लूटियस मैक्सिमस','Hip extension','कूल्हे का एक्सटेंशन'],
+ ['iliopsoas','इलियोप्सोआस','Hip flexion','कूल्हे का फ्लेक्शन'],['rectus abdominis','रेक्टस एब्डोमिनिस','Trunk flexion','धड़ का फ्लेक्शन'],['erector spinae','इरेक्टर स्पाइनी','Spine (trunk) extension','रीढ़ (धड़) का एक्सटेंशन'],
+ ['adductor longus','एडक्टर लॉन्गस','Hip adduction','कूल्हे का एडक्शन'],['gluteus medius','ग्लूटियस मीडियस','Hip abduction','कूल्हे का एब्डक्शन'],['pectoralis major','पेक्टोरेलिस मेजर','Shoulder horizontal adduction','कंधे का क्षैतिज एडक्शन']
+]},
+{id:'movements',d:'kine',q:['The movement “{k}” refers to:','गति “{k}” का अर्थ है:'],r:['Which movement is described as “{v}”?','“{v}” किस गति को कहते हैं?'],rows:[
+ ['Flexion','फ्लेक्शन','Decreasing the angle at a joint','जोड़ के कोण को कम करना'],['Extension','एक्सटेंशन','Increasing the angle at a joint','जोड़ के कोण को बढ़ाना'],['Abduction','एब्डक्शन','Movement away from the midline','मध्य रेखा से दूर ले जाना'],
+ ['Adduction','एडक्शन','Movement towards the midline','मध्य रेखा की ओर लाना'],['Circumduction','सर्कमडक्शन','Circular movement combining flexion, extension, abduction and adduction','फ्लेक्शन, एक्सटेंशन, एब्डक्शन व एडक्शन को मिलाकर वृत्ताकार गति'],
+ ['Pronation','प्रोनेशन','Turning the palm downward','हथेली को नीचे की ओर घुमाना'],['Supination','सुपिनेशन','Turning the palm upward','हथेली को ऊपर की ओर घुमाना'],['Dorsiflexion','डॉर्सीफ्लेक्शन','Bringing the foot up towards the shin','पैर के पंजे को पिंडली की ओर ऊपर लाना'],
+ ['Plantar flexion','प्लांटर फ्लेक्शन','Pointing the toes downward','पंजों को नीचे की ओर तानना'],['Inversion','इनवर्ज़न','Turning the sole inward','तलवे को अंदर की ओर मोड़ना'],['Eversion','एवर्ज़न','Turning the sole outward','तलवे को बाहर की ओर मोड़ना']
+]},
+{id:'planes',d:'kine',q:['{k} mainly occur in which plane?','{k} मुख्यतः किस तल में होते हैं?'],r:['Which movements mainly occur in the {v}?','{v} में मुख्यतः कौन-सी गतियाँ होती हैं?'],rows:[
+ ['Flexion and extension','फ्लेक्शन और एक्सटेंशन','Sagittal plane','सैजिटल तल'],['Abduction and adduction','एब्डक्शन और एडक्शन','Frontal (coronal) plane','फ्रंटल (कोरोनल) तल'],['Rotational movements','घूर्णन गतियाँ','Transverse (horizontal) plane','अनुप्रस्थ (क्षैतिज) तल']
+],x:[['Oblique plane','तिर्यक तल']]},
+{id:'planediv',d:'kine',q:['The {k} divides the body into:','{k} शरीर को किन भागों में बाँटता है?'],rows:[
+ ['sagittal plane','सैजिटल तल','Right and left parts','दाएँ और बाएँ भाग'],['frontal (coronal) plane','फ्रंटल (कोरोनल) तल','Front (anterior) and back (posterior) parts','आगे (अग्र) और पीछे (पश्च) भाग'],['transverse plane','अनुप्रस्थ तल','Upper (superior) and lower (inferior) parts','ऊपरी और निचले भाग']
+],x:[['Inner and outer parts','भीतरी और बाहरी भाग']]},
+{id:'newton',d:'kine',q:['Newton’s {k} of motion is also known as the:','न्यूटन का गति का {k} नियम किस नाम से भी जाना जाता है?'],r:['The “{v}” is Newton’s:','“{v}” न्यूटन का कौन-सा नियम है?'],rows:[
+ ['first law','पहला','Law of inertia','जड़त्व का नियम'],['second law','दूसरा','Law of acceleration (F = ma)','त्वरण का नियम (F = ma)'],['third law','तीसरा','Law of action and reaction','क्रिया-प्रतिक्रिया का नियम']
+],x:[['Law of universal gravitation','सार्वत्रिक गुरुत्वाकर्षण का नियम'],['Law of conservation of mass','द्रव्यमान संरक्षण का नियम']]},
+{id:'levers',d:'kine',q:['In a {k} lever, the arrangement is:','{k} लीवर में व्यवस्था क्या होती है?'],r:['A lever in which the “{v}” is a:','जिस लीवर में “{v}”, वह है:'],rows:[
+ ['first-class','प्रथम श्रेणी','Fulcrum between effort and load','आलंब (फलक्रम) बल और भार के बीच'],['second-class','द्वितीय श्रेणी','Load between fulcrum and effort','भार आलंब और बल के बीच'],['third-class','तृतीय श्रेणी','Effort between fulcrum and load','बल आलंब और भार के बीच']
+],x:[['Fulcrum, load and effort all at one point','आलंब, भार और बल तीनों एक ही बिंदु पर']]},
+{id:'leverex',d:'kine',q:['Which class of lever operates in {k}?','{k} में किस श्रेणी का लीवर कार्य करता है?'],rows:[
+ ['nodding of the head','सिर हिलाने (नोडिंग)','First-class lever','प्रथम श्रेणी लीवर'],['rising on the toes','पंजों के बल उठने','Second-class lever','द्वितीय श्रेणी लीवर'],['a biceps curl (elbow flexion)','बाइसेप्स कर्ल (कोहनी फ्लेक्शन)','Third-class lever','तृतीय श्रेणी लीवर','Third-class levers are the most common in the human body.','मानव शरीर में तृतीय श्रेणी के लीवर सबसे अधिक पाए जाते हैं।'],
+ ['a seesaw','सी-सॉ (झूला)','First-class lever','प्रथम श्रेणी लीवर'],['a wheelbarrow','ठेला (व्हीलबैरो)','Second-class lever','द्वितीय श्रेणी लीवर'],['a pair of tongs (forceps)','चिमटा','Third-class lever','तृतीय श्रेणी लीवर']
+],x:[['It is not a lever system','यह लीवर प्रणाली नहीं है']]},
+{id:'units',d:'kine',q:['What is the SI unit of {k}?','{k} की SI इकाई क्या है?'],r:['“{v}” is the SI unit of:','“{v}” किसकी SI इकाई है?'],rows:[
+ ['force','बल','Newton (N)','न्यूटन (N)'],['work','कार्य','Joule (J)','जूल (J)'],['power','शक्ति','Watt (W)','वॉट (W)'],['pressure','दाब','Pascal (Pa)','पास्कल (Pa)'],
+ ['momentum','संवेग','kg·m/s','kg·m/s'],['torque','बल-आघूर्ण (टॉर्क)','Newton-metre (N·m)','न्यूटन-मीटर (N·m)'],['velocity','वेग','m/s','m/s'],['acceleration','त्वरण','m/s²','m/s²']
+]},
+{id:'motion',d:'kine',q:['{k} is an example of which type of motion?','{k} किस प्रकार की गति का उदाहरण है?'],rows:[
+ ['A sprinter running a straight 100 m','सीधी 100 मीटर दौड़ता धावक','Linear (translatory) motion','रेखीय (स्थानांतरीय) गति'],['A gymnast’s giant swing on the high bar','हाई बार पर जिम्नास्ट का जायंट स्विंग','Angular (rotary) motion','कोणीय (घूर्णी) गति'],
+ ['Cycling (body moves forward while legs rotate)','साइकिल चलाना (शरीर आगे बढ़ता है, पैर घूमते हैं)','General (combined) motion','सामान्य (मिश्रित) गति'],['A skater gliding in a straight line','सीधी रेखा में फिसलता स्केटर','Linear (translatory) motion','रेखीय (स्थानांतरीय) गति'],
+ ['Walking','चलना','General (combined) motion','सामान्य (मिश्रित) गति']
+],x:[['No motion (static equilibrium)','कोई गति नहीं (स्थिर संतुलन)']]},
+/* ---------------- SPORTS TRAINING ---------------- */
+{id:'trainterm',d:'train',q:['In sports training, “{k}” refers to:','खेल प्रशिक्षण में “{k}” का अर्थ है:'],r:['Which term describes: “{v}”?','“{v}” किस शब्द से वर्णित है?'],rows:[
+ ['Supercompensation','सुपरकम्पनसेशन','Adaptation above the previous level after recovery','रिकवरी के बाद पिछले स्तर से ऊपर अनुकूलन'],['Periodization','पीरियडाइज़ेशन','Dividing the training year into cycles/phases','प्रशिक्षण वर्ष को चक्रों/चरणों में बाँटना'],
+ ['Macrocycle','मैक्रोसाइकिल','The longest training cycle (season/year)','सबसे लंबा प्रशिक्षण चक्र (सीज़न/वर्ष)'],['Mesocycle','मीज़ोसाइकिल','Medium training cycle of a few weeks','कुछ सप्ताहों का मध्यम प्रशिक्षण चक्र'],['Microcycle','माइक्रोसाइकिल','Shortest training cycle (about a week)','सबसे छोटा प्रशिक्षण चक्र (लगभग एक सप्ताह)'],
+ ['Principle of overload','अतिभार का सिद्धांत','Training load greater than the body is used to','शरीर की आदत से अधिक प्रशिक्षण भार'],['Principle of specificity','विशिष्टता का सिद्धांत','Training matched to the demands of the sport','खेल की माँग के अनुसार प्रशिक्षण'],
+ ['Principle of reversibility','प्रतिवर्तिता का सिद्धांत','Loss of fitness when training stops','प्रशिक्षण रुकने पर फिटनेस में कमी'],['Tapering','टेपरिंग','Reducing training load before a competition','प्रतियोगिता से पहले प्रशिक्षण भार घटाना'],
+ ['Overtraining','ओवरट्रेनिंग','Excess load with poor recovery leading to performance drop','अपर्याप्त रिकवरी के साथ अत्यधिक भार से प्रदर्शन में गिरावट'],['Warm-up','वार्म-अप','Preparatory activity that raises body temperature','शरीर का तापमान बढ़ाने वाली प्रारंभिक गतिविधि'],
+ ['Cool-down','कूल-डाउन','Gradual return of the body to resting state','शरीर का धीरे-धीरे विश्राम अवस्था में लौटना'],['Isometric contraction','आइसोमेट्रिक संकुचन','Muscle tension without change in muscle length','मांसपेशी की लंबाई बदले बिना तनाव'],
+ ['Isotonic contraction','आइसोटोनिक संकुचन','Muscle contraction with change in length','लंबाई में परिवर्तन के साथ मांसपेशी संकुचन'],['Isokinetic contraction','आइसोकाइनेटिक संकुचन','Contraction at constant speed through the full range (special machines)','पूरी सीमा में स्थिर गति से संकुचन (विशेष मशीनें)'],
+ ['Concentric contraction','कॉन्सेंट्रिक संकुचन','Muscle shortens while producing force','बल उत्पन्न करते हुए मांसपेशी छोटी होती है'],['Eccentric contraction','एक्सेंट्रिक संकुचन','Muscle lengthens under tension','तनाव में मांसपेशी लंबी होती है'],
+ ['Maximum strength','अधिकतम शक्ति','Greatest force produced in a single voluntary contraction','एक स्वैच्छिक संकुचन में उत्पन्न अधिकतम बल'],['Explosive strength','विस्फोटक शक्ति','Ability to overcome resistance with high speed','उच्च गति से प्रतिरोध पर काबू पाने की क्षमता'],
+ ['Strength endurance','शक्ति सहनशीलता','Ability to sustain strength performance against fatigue','थकान के विरुद्ध शक्ति प्रदर्शन बनाए रखने की क्षमता'],['Reaction ability','प्रतिक्रिया क्षमता','Ability to respond quickly to a signal','संकेत पर शीघ्र प्रतिक्रिया करने की क्षमता'],
+ ['Acceleration ability','त्वरण क्षमता','Ability to reach maximum speed quickly from a stationary or slow start','स्थिर या धीमी शुरुआत से शीघ्र अधिकतम गति प्राप्त करने की क्षमता'],['Locomotor ability','लोकोमोटर क्षमता','Ability to maintain maximum speed for as long as possible','अधिकतम गति को यथासंभव लंबे समय तक बनाए रखने की क्षमता'],
+ ['Speed endurance','गति सहनशीलता','Ability to perform movements at high speed under fatigue','थकान की स्थिति में उच्च गति से गतियाँ करने की क्षमता'],['Orientation ability','अभिविन्यास क्षमता','Ability to determine body position in time and space','समय व स्थान में शरीर की स्थिति निर्धारित करने की क्षमता'],
+ ['Coupling ability','युग्मन क्षमता','Ability to combine body-part movements into a coordinated action','शरीर के अंगों की गतियों को समन्वित क्रिया में जोड़ने की क्षमता'],['Differentiation ability','विभेदन क्षमता','Ability to achieve fine control of movement (accuracy)','गति का सूक्ष्म नियंत्रण (सटीकता) प्राप्त करने की क्षमता'],
+ ['Balance ability','संतुलन क्षमता','Ability to maintain or regain equilibrium','संतुलन बनाए रखने या पुनः प्राप्त करने की क्षमता'],['Rhythm ability','लय क्षमता','Ability to perceive and reproduce the timing of movement','गति की लय को समझने और दोहराने की क्षमता'],
+ ['Adaptation ability','अनुकूलन क्षमता','Ability to adjust movement to changing situations','बदलती परिस्थितियों में गति को समायोजित करने की क्षमता'],['Slow-twitch (Type I) fibres','स्लो-ट्विच (टाइप I) तंतु','Fatigue-resistant fibres suited to endurance','सहनशीलता हेतु उपयुक्त थकान-प्रतिरोधी तंतु'],
+ ['Fast-twitch (Type II) fibres','फास्ट-ट्विच (टाइप II) तंतु','Quick, powerful fibres suited to sprints and power','स्प्रिंट और शक्ति हेतु उपयुक्त तीव्र, शक्तिशाली तंतु']
+]},
+{id:'trainmethod',d:'train',q:['{k} is mainly used to develop:','{k} मुख्यतः किसके विकास के लिए उपयोग की जाती है?'],r:['Which method is mainly used to develop “{v}”?','“{v}” के विकास के लिए मुख्यतः कौन-सी विधि उपयोग होती है?'],rows:[
+ ['Fartlek training','फार्टलेक प्रशिक्षण','Endurance through “speed play” on varied terrain','विभिन्न भूभाग पर “स्पीड प्ले” द्वारा सहनशीलता'],['Continuous training','निरंतर प्रशिक्षण','Aerobic endurance','वायवीय सहनशीलता'],
+ ['Plyometric training','प्लायोमेट्रिक प्रशिक्षण','Explosive strength (power)','विस्फोटक शक्ति (पावर)'],['Heavy weight training','भारी भार प्रशिक्षण','Maximum strength','अधिकतम शक्ति'],['Acceleration runs','त्वरण दौड़','Speed (acceleration ability)','गति (त्वरण क्षमता)'],
+ ['Ballistic method','बैलिस्टिक विधि','Dynamic flexibility','गतिशील लचीलापन'],['PNF stretching','पीएनएफ स्ट्रेचिंग','Flexibility using contraction–relaxation','संकुचन–शिथिलन द्वारा लचीलापन'],['Circuit training','सर्किट प्रशिक्षण','General all-round fitness','सामान्य सर्वांगीण फिटनेस'],
+ ['Interval training','अंतराल प्रशिक्षण','Endurance with planned recovery intervals','नियोजित रिकवरी अंतराल के साथ सहनशीलता']
+]},
+{id:'trainfound',d:'train',q:['{k} was developed by:','{k} किसके द्वारा विकसित किया गया?'],rows:[
+ ['Fartlek training','फार्टलेक प्रशिक्षण','Gösta Holmer (Sweden)','गोस्टा होल्मर (स्वीडन)'],['Circuit training (1953)','सर्किट प्रशिक्षण (1953)','R.E. Morgan & G.T. Adamson','आर.ई. मॉर्गन एवं जी.टी. एडम्सन'],['Interval training','अंतराल प्रशिक्षण','Woldemar Gerschler','वोल्डेमार गर्शलर']
+],x:[['Kenneth H. Cooper','केनेथ एच. कूपर'],['Per Henrik Ling','पर हेनरिक लिंग']]},
+/* ---------------- PSYCHOLOGY & SOCIOLOGY ---------------- */
+{id:'psytheory',d:'psy',q:['{k} is associated with:','{k} किससे संबंधित है?'],r:['{v} is best known for:','{v} किसके लिए सर्वाधिक प्रसिद्ध हैं?'],rows:[
+ ['Hierarchy of needs','आवश्यकताओं का पदानुक्रम','Abraham Maslow','अब्राहम मास्लो'],['Inverted-U hypothesis','उल्टा-U परिकल्पना','Yerkes & Dodson','यर्केस एवं डॉडसन'],['Drive theory','ड्राइव सिद्धांत','Clark Hull','क्लार्क हल'],
+ ['Classical conditioning','शास्त्रीय अनुबंधन','Ivan Pavlov','इवान पावलोव'],['Operant conditioning','क्रियाप्रसूत अनुबंधन','B.F. Skinner','बी.एफ. स्किनर'],['Trial-and-error learning','प्रयास एवं त्रुटि अधिगम','E.L. Thorndike','ई.एल. थॉर्नडाइक'],
+ ['Insight learning','अंतर्दृष्टि अधिगम','Wolfgang Köhler','वोल्फगैंग कोहलर'],['Psychoanalytic theory','मनोविश्लेषण सिद्धांत','Sigmund Freud','सिगमंड फ्रायड'],['Somatotypes (endomorph, mesomorph, ectomorph)','सोमैटोटाइप (एंडोमॉर्फ, मेसोमॉर्फ, एक्टोमॉर्फ)','W.H. Sheldon','डब्ल्यू.एच. शेल्डन'],
+ ['Introvert–extrovert personality types','अंतर्मुखी–बहिर्मुखी व्यक्तित्व प्रकार','Carl Jung','कार्ल जुंग'],['Pyknic, athletic and asthenic body types','पिकनिक, एथलेटिक और एस्थेनिक शरीर प्रकार','Ernst Kretschmer','अर्न्स्ट क्रेत्शमर'],
+ ['Self-efficacy and social learning theory','आत्म-प्रभावकारिता एवं सामाजिक अधिगम सिद्धांत','Albert Bandura','अल्बर्ट बंडूरा'],['Stages of cognitive development','संज्ञानात्मक विकास की अवस्थाएँ','Jean Piaget','जीन पियाजे'],
+ ['Stages of psychosocial development','मनोसामाजिक विकास की अवस्थाएँ','Erik Erikson','एरिक एरिक्सन'],['Theory of multiple intelligences','बहु-बुद्धि सिद्धांत','Howard Gardner','हॉवर्ड गार्डनर'],['Catastrophe theory (anxiety–performance)','कैटास्ट्रॉफी सिद्धांत (चिंता–प्रदर्शन)','Hardy & Fazey','हार्डी एवं फेज़ी'],
+ ['Individual Zones of Optimal Functioning (IZOF)','इष्टतम कार्यक्षमता के व्यक्तिगत क्षेत्र (IZOF)','Yuri Hanin','यूरी हानिन'],['Stages of motor learning (cognitive, associative, autonomous)','गामक अधिगम की अवस्थाएँ (संज्ञानात्मक, साहचर्य, स्वायत्त)','Fitts & Posner','फिट्स एवं पॉस्नर']
+]},
+{id:'psyterm',d:'psy',q:['In sports psychology/sociology, “{k}” means:','खेल मनोविज्ञान/समाजशास्त्र में “{k}” का अर्थ है:'],r:['Which term means: “{v}”?','किस शब्द का अर्थ है: “{v}”?'],rows:[
+ ['Rationalization','युक्तिकरण','Giving logical-sounding excuses for failure','असफलता के लिए तर्कसंगत लगने वाले बहाने देना'],['Projection','प्रक्षेपण','Attributing one’s own faults to others','अपनी कमियों को दूसरों पर थोपना'],
+ ['Sublimation','उदात्तीकरण','Channelling unacceptable impulses into socially accepted activities','अस्वीकार्य आवेगों को सामाजिक रूप से स्वीकृत गतिविधियों में लगाना'],['Repression','दमन','Unconsciously pushing painful memories out of awareness','दर्दनाक स्मृतियों को अचेतन रूप से चेतना से बाहर करना'],
+ ['Regression','प्रतिगमन','Reverting to childish behaviour under stress','तनाव में बचकाने व्यवहार की ओर लौटना'],['Compensation','क्षतिपूर्ति','Making up for a weakness by excelling in another area','किसी कमी की पूर्ति दूसरे क्षेत्र में उत्कृष्टता से करना'],
+ ['Displacement','विस्थापन','Redirecting emotions onto a safer target','भावनाओं को किसी सुरक्षित लक्ष्य की ओर मोड़ना'],['Endomorph','एंडोमॉर्फ','Round, soft body with high fat','अधिक वसा वाला गोल, मुलायम शरीर'],['Mesomorph','मेसोमॉर्फ','Muscular, broad-shouldered body','मांसल, चौड़े कंधों वाला शरीर'],
+ ['Ectomorph','एक्टोमॉर्फ','Thin, linear body with little fat','कम वसा वाला पतला, लंबा शरीर'],['State anxiety','अवस्था चिंता','Temporary anxiety in a specific situation','किसी विशेष स्थिति में अस्थायी चिंता'],['Trait anxiety','विशेषक चिंता','General personality tendency to feel anxious','चिंतित होने की सामान्य व्यक्तित्व प्रवृत्ति'],
+ ['Intrinsic motivation','आंतरिक अभिप्रेरणा','Motivation arising from within (enjoyment)','भीतर से उत्पन्न अभिप्रेरणा (आनंद)'],['Extrinsic motivation','बाह्य अभिप्रेरणा','Motivation from external rewards','बाहरी पुरस्कारों से अभिप्रेरणा'],
+ ['Hostile aggression','शत्रुतापूर्ण आक्रामकता','Aggression aimed primarily at harming another','मुख्यतः दूसरे को हानि पहुँचाने के उद्देश्य से आक्रामकता'],['Instrumental aggression','साधनात्मक आक्रामकता','Aggression used as a means to achieve a goal','लक्ष्य प्राप्ति के साधन के रूप में आक्रामकता'],
+ ['Learning plateau','अधिगम पठार','Period of no apparent improvement in the learning curve','अधिगम वक्र में स्पष्ट सुधार न होने की अवधि'],['Transfer of learning','अधिगम का स्थानांतरण','Effect of previous learning on new learning','पूर्व अधिगम का नए अधिगम पर प्रभाव'],
+ ['Arousal','उत्तेजना (अराउज़ल)','General physiological and psychological activation','सामान्य शारीरिक एवं मनोवैज्ञानिक सक्रियता'],['Group cohesion','समूह संसक्ति','Tendency of a group to stick together in pursuit of goals','लक्ष्यों की प्राप्ति में समूह के एकजुट रहने की प्रवृत्ति'],
+ ['Socialization','समाजीकरण','Process of learning the norms and values of society','समाज के मानदंडों और मूल्यों को सीखने की प्रक्रिया'],['Autocratic leadership','निरंकुश नेतृत्व','Leader takes decisions alone','नेता अकेले निर्णय लेता है'],
+ ['Democratic leadership','लोकतांत्रिक नेतृत्व','Group members participate in decisions','समूह के सदस्य निर्णयों में भाग लेते हैं'],['Laissez-faire leadership','अहस्तक्षेप (लैसे-फेयर) नेतृत्व','Leader gives minimal direction and interference','नेता न्यूनतम निर्देश व हस्तक्षेप करता है']
+]},
+/* ---------------- TEST & MEASUREMENT ---------------- */
+{id:'testmeasure',d:'test',q:['The {k} is used to measure:','{k} का उपयोग किसे मापने के लिए किया जाता है?'],r:['Which test/instrument measures “{v}”?','“{v}” को कौन-सा परीक्षण/उपकरण मापता है?'],rows:[
+ ['Sit-and-reach test','सिट एंड रीच परीक्षण','Flexibility of the lower back and hamstrings','पीठ के निचले भाग व हैमस्ट्रिंग का लचीलापन'],['Harvard step test','हार्वर्ड स्टेप परीक्षण','Cardiovascular endurance (recovery heart rate)','हृदय-वाहिका सहनशीलता (रिकवरी हृदय गति)'],
+ ['50 m dash','50 मीटर दौड़','Speed','गति'],['4 × 10 m shuttle run','4 × 10 मीटर शटल रन','Agility','चपलता'],['Standing broad jump','स्टैंडिंग ब्रॉड जंप','Explosive leg strength','पैरों की विस्फोटक शक्ति'],
+ ['Push-ups test','पुश-अप परीक्षण','Upper-body muscular endurance','ऊपरी शरीर की मांसपेशीय सहनशीलता'],['Partial curl-up test','पार्शियल कर्ल-अप परीक्षण','Abdominal muscular endurance','उदर की मांसपेशीय सहनशीलता'],['Hand grip dynamometer','हैंड ग्रिप डायनेमोमीटर','Grip strength','पकड़ की शक्ति'],
+ ['Stork stand test','स्टॉर्क स्टैंड परीक्षण','Static balance','स्थिर संतुलन'],['Skinfold caliper','स्किनफोल्ड कैलिपर','Body fat percentage','शरीर में वसा का प्रतिशत'],['Medicine ball put','मेडिसिन बॉल पुट','Upper-body explosive strength','ऊपरी शरीर की विस्फोटक शक्ति'],
+ ['Cooper 12-minute run/walk test','कूपर 12-मिनट दौड़/चाल परीक्षण','Aerobic capacity (VO₂ max estimate)','वायवीय क्षमता (VO₂ max का अनुमान)'],['Ruler drop test','रूलर ड्रॉप परीक्षण','Reaction time','प्रतिक्रिया समय'],['Goniometer','गोनियोमीटर','Range of motion of a joint','जोड़ की गति की सीमा'],
+ ['Spirometer','स्पाइरोमीटर','Lung volumes (vital capacity)','फेफड़ों का आयतन (वाइटल कैपेसिटी)'],['Sphygmomanometer','स्फिग्मोमैनोमीटर','Blood pressure','रक्तचाप']
+]},
+{id:'testfound',d:'test',q:['The {k} was developed by:','{k} किसके द्वारा विकसित किया गया?'],r:['Which test was developed by {v}?','{v} द्वारा कौन-सा परीक्षण विकसित किया गया?'],rows:[
+ ['Harvard Step Test (1943)','हार्वर्ड स्टेप टेस्ट (1943)','Lucien Brouha','लूसियन ब्रोहा'],['Kraus–Weber test','क्रॉस–वेबर परीक्षण','Hans Kraus & Sonja Weber','हांस क्रॉस एवं सोन्या वेबर'],['Sargent vertical jump test','सार्जेंट वर्टिकल जंप परीक्षण','Dudley A. Sargent','डडले ए. सार्जेंट'],
+ ['12-minute run/walk test','12-मिनट दौड़/चाल परीक्षण','Kenneth H. Cooper','केनेथ एच. कूपर'],['Physical Fitness Index (PFI)','शारीरिक फिटनेस सूचकांक (PFI)','Frederick Rand Rogers','फ्रेडरिक रैंड रोजर्स'],['Barrow Motor Ability Test','बैरो मोटर एबिलिटी टेस्ट','Harold M. Barrow','हेरोल्ड एम. बैरो'],
+ ['Volleyball wall-volley test (1945)','वॉलीबॉल वॉल-वॉली परीक्षण (1945)','George F. Brady','जॉर्ज एफ. ब्रैडी'],['Soccer wall-volley test','सॉकर वॉल-वॉली परीक्षण','Lewis McDonald','लुईस मैकडोनाल्ड'],['Badminton wall-volley test','बैडमिंटन वॉल-वॉली परीक्षण','Lockhart & McPherson','लॉकहार्ट एवं मैकफर्सन']
+]},
+{id:'research',d:'test',q:['In test, measurement and research, “{k}” means:','परीक्षण, मापन एवं शोध में “{k}” का अर्थ है:'],r:['Which term means: “{v}”?','किस शब्द का अर्थ है: “{v}”?'],rows:[
+ ['Reliability','विश्वसनीयता','Consistency of test scores','परीक्षण अंकों की स्थिरता (संगति)'],['Validity','वैधता','Degree to which a test measures what it claims to measure','परीक्षण जिसे मापने का दावा करता है उसे किस सीमा तक मापता है'],
+ ['Objectivity','वस्तुनिष्ठता','Agreement of scores given by different scorers','विभिन्न परीक्षकों द्वारा दिए अंकों में सहमति'],['Norms','मानक (नॉर्म्स)','Reference-group standards for comparing scores','अंकों की तुलना हेतु संदर्भ समूह के मानक'],
+ ['Percentile','शततमक (पर्सेंटाइल)','Point below which a given percentage of scores fall','वह बिंदु जिसके नीचे निश्चित प्रतिशत अंक आते हैं'],['Null hypothesis','शून्य परिकल्पना','Statement of no difference or no relationship','कोई अंतर या संबंध न होने का कथन'],
+ ['Type I error','टाइप I त्रुटि','Rejecting a true null hypothesis','सत्य शून्य परिकल्पना को अस्वीकार करना'],['Type II error','टाइप II त्रुटि','Failing to reject a false null hypothesis','असत्य शून्य परिकल्पना को अस्वीकार न करना'],
+ ['Independent variable','स्वतंत्र चर','Variable manipulated by the researcher','शोधकर्ता द्वारा नियंत्रित/परिवर्तित चर'],['Dependent variable','आश्रित चर','Variable measured as the outcome','परिणाम के रूप में मापा जाने वाला चर'],['Sample','प्रतिदर्श (सैंपल)','Subset selected from a population','जनसंख्या से चुना गया उप-समूह'],
+ ['Standard deviation','मानक विचलन','Measure of spread of scores around the mean','माध्य के चारों ओर अंकों के फैलाव का माप'],['Median','माध्यिका','Middle value of ordered data','क्रमबद्ध आँकड़ों का मध्य मान'],['Mode','बहुलक','Most frequently occurring value','सबसे अधिक बार आने वाला मान'],
+ ['Range','परास (रेंज)','Difference between the highest and lowest scores','उच्चतम और न्यूनतम अंकों का अंतर'],['Correlation','सहसंबंध','Degree of relationship between two variables','दो चरों के बीच संबंध की मात्रा'],
+ ['Measurement','मापन','Process of collecting quantitative data','मात्रात्मक आँकड़े एकत्र करने की प्रक्रिया'],['Evaluation','मूल्यांकन','Judging the value of data to make decisions','निर्णय लेने हेतु आँकड़ों के मूल्य का आकलन']
+]},
+{id:'scales',d:'test',q:['Which scale of measurement is used for {k}?','{k} के लिए मापन का कौन-सा पैमाना उपयोग होता है?'],rows:[
+ ['jersey numbers of players','खिलाड़ियों के जर्सी नंबर','Nominal scale','नामिक (नॉमिनल) पैमाना'],['ranking athletes 1st, 2nd, 3rd','खिलाड़ियों को प्रथम, द्वितीय, तृतीय रैंक देना','Ordinal scale','क्रमसूचक (ऑर्डिनल) पैमाना'],
+ ['temperature in °C','°C में तापमान','Interval scale','अंतराल (इंटरवल) पैमाना'],['body weight in kg (has a true zero)','किग्रा में शरीर का भार (वास्तविक शून्य)','Ratio scale','अनुपात (रेशियो) पैमाना'],['gender categories','लिंग श्रेणियाँ','Nominal scale','नामिक (नॉमिनल) पैमाना'],['100 m time in seconds','सेकंड में 100 मीटर का समय','Ratio scale','अनुपात (रेशियो) पैमाना']
+]},
+/* ---------------- HEALTH EDUCATION, YOGA & FIRST AID ---------------- */
+{id:'vitamin',d:'health',q:['Deficiency of {k} causes:','{k} की कमी से कौन-सा रोग होता है?'],r:['{v} is caused by deficiency of:','{v} किसकी कमी से होता है?'],rows:[
+ ['Vitamin A','विटामिन A','Night blindness','रतौंधी'],['Vitamin B1 (thiamine)','विटामिन B1 (थायमिन)','Beriberi','बेरी-बेरी'],['Vitamin B3 (niacin)','विटामिन B3 (नियासिन)','Pellagra','पेलाग्रा'],['Vitamin C','विटामिन C','Scurvy','स्कर्वी'],
+ ['Vitamin D (in children)','विटामिन D (बच्चों में)','Rickets','रिकेट्स (सूखा रोग)'],['Vitamin D (in adults)','विटामिन D (वयस्कों में)','Osteomalacia','ऑस्टियोमलेशिया'],['Vitamin K','विटामिन K','Delayed blood clotting','रक्त का थक्का देर से बनना'],['Vitamin B12','विटामिन B12','Pernicious anaemia','पर्निशियस एनीमिया'],
+ ['Iodine','आयोडीन','Goitre','घेंघा (गॉयटर)'],['Iron','लौह (आयरन)','Iron-deficiency anaemia','लौह-कमी रक्ताल्पता'],['Protein','प्रोटीन','Kwashiorkor','क्वाशियोरकर'],['Protein and energy (calories)','प्रोटीन और ऊर्जा (कैलोरी)','Marasmus','मरास्मस']
+]},
+{id:'pathogen',d:'health',q:['{k} is caused by:','{k} किसके कारण होता है?'],r:['{v} causes:','{v} किस रोग का कारण है?'],rows:[
+ ['Malaria','मलेरिया','Plasmodium (protozoan)','प्लाज़्मोडियम (प्रोटोज़ोआ)'],['Tuberculosis','क्षय रोग (टीबी)','Mycobacterium tuberculosis','माइकोबैक्टीरियम ट्यूबरकुलोसिस'],['Typhoid','टाइफाइड','Salmonella typhi','साल्मोनेला टाइफी'],
+ ['Cholera','हैजा','Vibrio cholerae','विब्रियो कॉलेरी'],['Dengue','डेंगू','Dengue virus','डेंगू वायरस'],['Tetanus','टिटनेस','Clostridium tetani','क्लॉस्ट्रिडियम टेटानी'],['Diphtheria','डिप्थीरिया','Corynebacterium diphtheriae','कोरिनेबैक्टीरियम डिप्थीरी'],
+ ['AIDS','एड्स','HIV (Human Immunodeficiency Virus)','एचआईवी (ह्यूमन इम्यूनोडेफिशिएंसी वायरस)'],['Chickenpox','चिकनपॉक्स (छोटी माता)','Varicella-zoster virus','वैरिसेला-ज़ोस्टर वायरस'],['Polio','पोलियो','Poliovirus','पोलियो वायरस']
+]},
+{id:'vector',d:'health',q:['{k} is spread by:','{k} किसके द्वारा फैलता है?'],r:['{v} is the vector of:','{v} किस रोग का वाहक है?'],rows:[
+ ['Malaria','मलेरिया','Female Anopheles mosquito','मादा एनाफिलीज़ मच्छर'],['Dengue','डेंगू','Aedes aegypti mosquito','एडीज़ एजिप्टी मच्छर'],['Filariasis','फाइलेरिया','Culex mosquito','क्यूलेक्स मच्छर'],
+ ['Plague','प्लेग','Rat flea','चूहे का पिस्सू'],['Sleeping sickness','निद्रा रोग','Tsetse fly','सी-सी (त्सेत्से) मक्खी'],['Kala-azar','काला-अज़ार','Sandfly','बालू मक्खी (सैंडफ्लाई)']
+]},
+{id:'firstaid',d:'health',q:['In first aid / sports injuries, “{k}” refers to:','प्राथमिक चिकित्सा / खेल चोटों में “{k}” का अर्थ है:'],r:['Which injury/term means: “{v}”?','कौन-सी चोट/शब्द का अर्थ है: “{v}”?'],rows:[
+ ['Sprain','मोच (स्प्रेन)','Injury to a ligament','लिगामेंट की चोट'],['Strain','खिंचाव (स्ट्रेन)','Injury to a muscle or tendon','मांसपेशी या टेंडन की चोट'],['Contusion','गुम चोट (कंट्यूज़न)','Bruise caused by a blunt blow','कुंद प्रहार से नील पड़ना'],
+ ['Abrasion','खरोंच (एब्रेज़न)','Scraping off of the skin surface','त्वचा की ऊपरी सतह का छिल जाना'],['Laceration','विदीर्ण घाव (लेसरेशन)','Irregular, tear-like wound','अनियमित, फटा हुआ घाव'],['Incision','कटा घाव (इंसीज़न)','Clean cut by a sharp object','धारदार वस्तु से साफ कटाव'],
+ ['Dislocation','अव्यवस्थापन (डिसलोकेशन)','Displacement of a bone from its joint','हड्डी का अपने जोड़ से हट जाना'],['RICE','RICE','Rest, Ice, Compression, Elevation','आराम, बर्फ, दबाव (कम्प्रेशन), ऊँचाई पर रखना'],
+ ['Greenstick fracture','ग्रीनस्टिक अस्थिभंग','Incomplete fracture, common in children','अपूर्ण अस्थिभंग, बच्चों में सामान्य'],['Compound (open) fracture','संयुक्त (खुला) अस्थिभंग','Broken bone pierces the skin','टूटी हड्डी त्वचा को भेद देती है'],
+ ['Comminuted fracture','बहुखंड (कॉमिन्यूटेड) अस्थिभंग','Bone broken into several pieces','हड्डी कई टुकड़ों में टूट जाती है'],['Simple (closed) fracture','साधारण (बंद) अस्थिभंग','Bone broken but skin intact','हड्डी टूटी पर त्वचा अक्षत'],
+ ['Impacted fracture','संघट्ट (इम्पैक्टेड) अस्थिभंग','Broken ends driven into each other','टूटे सिरे एक-दूसरे में धँस जाते हैं'],['Stress fracture','प्रतिबल (स्ट्रेस) अस्थिभंग','Hairline crack from repeated overuse','बार-बार अधिक उपयोग से बाल जैसी दरार']
+]},
+{id:'days',d:'health',q:['{k} is observed on:','{k} कब मनाया जाता है?'],r:['Which day is observed on {v}?','{v} को कौन-सा दिवस मनाया जाता है?'],rows:[
+ ['International Day of Yoga','अंतर्राष्ट्रीय योग दिवस','21 June','21 जून'],['World Health Day','विश्व स्वास्थ्य दिवस','7 April','7 अप्रैल'],['World No Tobacco Day','विश्व तंबाकू निषेध दिवस','31 May','31 मई'],['World AIDS Day','विश्व एड्स दिवस','1 December','1 दिसंबर'],
+ ['World Heart Day','विश्व हृदय दिवस','29 September','29 सितंबर'],['World Diabetes Day','विश्व मधुमेह दिवस','14 November','14 नवंबर'],['National Sports Day (India)','राष्ट्रीय खेल दिवस (भारत)','29 August','29 अगस्त'],['Olympic Day','ओलंपिक दिवस','23 June','23 जून'],
+ ['World Environment Day','विश्व पर्यावरण दिवस','5 June','5 जून'],['World Blood Donor Day','विश्व रक्तदाता दिवस','14 June','14 जून'],['World Tuberculosis Day','विश्व क्षय रोग दिवस','24 March','24 मार्च'],['National Youth Day (India)','राष्ट्रीय युवा दिवस (भारत)','12 January','12 जनवरी'],['World Mental Health Day','विश्व मानसिक स्वास्थ्य दिवस','10 October','10 अक्टूबर']
+]},
+{id:'ashtanga',d:'health',q:['In Patanjali’s Ashtanga Yoga, which is the {k} limb?','पतंजलि के अष्टांग योग में {k} अंग कौन-सा है?'],r:['“{v}” is which limb of Ashtanga Yoga?','“{v}” अष्टांग योग का कौन-सा अंग है?'],rows:[
+ ['first','पहला','Yama','यम'],['second','दूसरा','Niyama','नियम'],['third','तीसरा','Asana','आसन'],['fourth','चौथा','Pranayama','प्राणायाम'],['fifth','पाँचवाँ','Pratyahara','प्रत्याहार'],['sixth','छठा','Dharana','धारणा'],['seventh','सातवाँ','Dhyana','ध्यान'],['eighth','आठवाँ','Samadhi','समाधि']
+]},
+{id:'shatkarma',d:'health',q:['The yogic kriya “{k}” is used for:','यौगिक क्रिया “{k}” का उपयोग किसके लिए होता है?'],r:['Which shatkarma is used for “{v}”?','“{v}” के लिए कौन-सा षट्कर्म उपयोग होता है?'],rows:[
+ ['Neti','नेति','Cleansing the nasal passages','नासिका मार्ग की सफाई'],['Dhauti','धौति','Cleansing the stomach/upper digestive tract','आमाशय/ऊपरी पाचन तंत्र की सफाई'],['Basti','बस्ति','Cleansing the colon','बड़ी आँत की सफाई'],
+ ['Nauli','नौलि','Churning/massaging the abdominal organs','पेट के अंगों का मंथन/मालिश'],['Trataka','त्राटक','Steady gazing to improve concentration and eyes','एकाग्रता व नेत्रों हेतु स्थिर दृष्टि'],['Kapalbhati','कपालभाति','Forceful exhalation to cleanse the respiratory system and frontal brain','श्वसन तंत्र व मस्तिष्क के अग्र भाग की शुद्धि हेतु बलपूर्वक रेचन']
+]},
+/* ---------------- ORGANIZATION & ADMINISTRATION ---------------- */
+{id:'adminterm',d:'admin',q:['In sports organization, “{k}” means:','खेल संगठन में “{k}” का अर्थ है:'],r:['Which term means: “{v}”?','किस शब्द का अर्थ है: “{v}”?'],rows:[
+ ['Seeding','सीडिंग','Placing strong teams so they do not meet in early rounds','मज़बूत टीमों को इस प्रकार रखना कि वे प्रारंभिक दौर में न मिलें'],['Bye','बाई','Advancing to the next round without playing','बिना खेले अगले दौर में पहुँचना'],
+ ['Intramural','अंतःभित्तीय (इंट्राम्यूरल)','Competitions within one institution','एक ही संस्था के भीतर प्रतियोगिताएँ'],['Extramural','बाह्यभित्तीय (एक्स्ट्राम्यूरल)','Competitions between different institutions','विभिन्न संस्थाओं के बीच प्रतियोगिताएँ'],
+ ['League (round robin)','लीग (राउंड रॉबिन)','Every team plays every other team','प्रत्येक टीम हर दूसरी टीम से खेलती है'],['Knockout (elimination)','नॉकआउट (उन्मूलन)','A team is eliminated after one defeat','एक हार के बाद टीम बाहर हो जाती है'],
+ ['Consolation tournament','सांत्वना टूर्नामेंट','Teams losing early get another chance to play','शुरुआत में हारी टीमों को खेलने का एक और अवसर'],['Staircase method','सीढ़ी विधि','League fixture method arranged like steps','सीढ़ी के आकार में व्यवस्थित लीग फिक्सचर विधि'],
+ ['Cyclic method','चक्रीय विधि','League fixtures by rotating teams around one fixed team','एक स्थिर टीम के चारों ओर टीमें घुमाकर लीग फिक्सचर'],['POSDCORB','POSDCORB','Planning, Organizing, Staffing, Directing, Coordinating, Reporting, Budgeting','योजना, संगठन, कर्मचारी नियुक्ति, निर्देशन, समन्वय, रिपोर्टिंग, बजट'],
+ ['Budget','बजट','Statement of estimated income and expenditure','अनुमानित आय और व्यय का विवरण'],['Supervision','पर्यवेक्षण','Overseeing work to ensure it is done properly','कार्य ठीक से हो, यह सुनिश्चित करने हेतु देखरेख']
+]},
+/* ---------------- RULES & MEASUREMENTS ---------------- */
+{id:'players',d:'rules',q:['How many players of one team are on the field/court at a time in {k}?','{k} में एक टीम के कितने खिलाड़ी एक समय में मैदान/कोर्ट पर होते हैं?'],rows:[
+ ['Football','फुटबॉल','11','11'],['Hockey','हॉकी','11','11'],['Cricket','क्रिकेट','11','11'],['Volleyball','वॉलीबॉल','6','6'],['Basketball','बास्केटबॉल','5','5'],['Handball','हैंडबॉल','7','7'],['Kabaddi','कबड्डी','7','7'],
+ ['Kho-Kho (chasing team)','खो-खो (पीछा करने वाली टीम)','9','9','8 sitting chasers + 1 active chaser.','8 बैठे चेज़र + 1 सक्रिय चेज़र।'],['Water polo','वाटर पोलो','7','7'],['Netball','नेटबॉल','7','7'],['Ice hockey','आइस हॉकी','6','6'],
+ ['Rugby union','रग्बी यूनियन','15','15'],['Baseball','बेसबॉल','9','9'],['Polo','पोलो','4','4'],['Beach volleyball','बीच वॉलीबॉल','2','2'],['Sepak takraw','सेपक टाकरा','3','3'],['Korfball','कॉर्फबॉल','8','8'],['Throwball','थ्रोबॉल','9','9']
+]},
+{id:'dims',d:'rules',q:['What are the standard dimensions of a {k}?','{k} का मानक माप क्या है?'],r:['{v} is the standard size of a:','{v} किसका मानक माप है?'],rows:[
+ ['volleyball court','वॉलीबॉल कोर्ट','18 m × 9 m','18 मी × 9 मी'],['basketball court (FIBA)','बास्केटबॉल कोर्ट (FIBA)','28 m × 15 m','28 मी × 15 मी'],['badminton court (doubles)','बैडमिंटन कोर्ट (डबल्स)','13.40 m × 6.10 m','13.40 मी × 6.10 मी'],
+ ['badminton court (singles)','बैडमिंटन कोर्ट (सिंगल्स)','13.40 m × 5.18 m','13.40 मी × 5.18 मी'],['handball court','हैंडबॉल कोर्ट','40 m × 20 m','40 मी × 20 मी'],['kabaddi court (senior men)','कबड्डी कोर्ट (वरिष्ठ पुरुष)','13 m × 10 m','13 मी × 10 मी'],
+ ['kabaddi court (women)','कबड्डी कोर्ट (महिला)','12 m × 8 m','12 मी × 8 मी'],['hockey field','हॉकी मैदान','91.40 m × 55 m','91.40 मी × 55 मी'],['table tennis table','टेबल टेनिस टेबल','2.74 m × 1.525 m','2.74 मी × 1.525 मी'],
+ ['lawn tennis court (doubles)','लॉन टेनिस कोर्ट (डबल्स)','23.77 m × 10.97 m','23.77 मी × 10.97 मी'],['lawn tennis court (singles)','लॉन टेनिस कोर्ट (सिंगल्स)','23.77 m × 8.23 m','23.77 मी × 8.23 मी'],['netball court','नेटबॉल कोर्ट','30.5 m × 15.25 m','30.5 मी × 15.25 मी']
+]},
+{id:'heights',d:'rules',q:['What is the official height of the {k}?','{k} की आधिकारिक ऊँचाई कितनी है?'],rows:[
+ ['volleyball net (men)','वॉलीबॉल नेट (पुरुष)','2.43 m','2.43 मी'],['volleyball net (women)','वॉलीबॉल नेट (महिला)','2.24 m','2.24 मी'],['basketball ring from the floor','फर्श से बास्केटबॉल रिंग','3.05 m','3.05 मी'],
+ ['badminton net at the centre','केंद्र पर बैडमिंटन नेट','1.524 m','1.524 मी'],['table tennis net','टेबल टेनिस नेट','15.25 cm','15.25 सेमी'],['lawn tennis net at the centre','केंद्र पर लॉन टेनिस नेट','0.914 m','0.914 मी'],
+ ['hockey goal','हॉकी गोल','2.14 m','2.14 मी'],['football goal','फुटबॉल गोल','2.44 m','2.44 मी'],['handball goal','हैंडबॉल गोल','2 m','2 मी'],['netball goal post','नेटबॉल गोल पोस्ट','3.05 m','3.05 मी'],['cricket stumps (above ground)','क्रिकेट स्टंप (ज़मीन से ऊपर)','71.1 cm','71.1 सेमी']
+]},
+{id:'weights',d:'rules',q:['What is the official weight of the {k}?','{k} का आधिकारिक भार कितना है?'],rows:[
+ ['shot put (men)','गोला (पुरुष)','7.26 kg','7.26 किग्रा'],['shot put (women)','गोला (महिला)','4 kg','4 किग्रा'],['discus (men)','चक्का (पुरुष)','2 kg','2 किग्रा'],['discus (women)','चक्का (महिला)','1 kg','1 किग्रा'],
+ ['javelin (men)','भाला (पुरुष)','800 g','800 ग्राम'],['javelin (women)','भाला (महिला)','600 g','600 ग्राम'],['hammer (men)','हैमर (पुरुष)','7.26 kg','7.26 किग्रा'],['hammer (women)','हैमर (महिला)','4 kg','4 किग्रा'],
+ ['football (size 5)','फुटबॉल (आकार 5)','410–450 g','410–450 ग्राम'],['cricket ball (men)','क्रिकेट गेंद (पुरुष)','155.9–163 g','155.9–163 ग्राम'],['hockey ball','हॉकी गेंद','156–163 g','156–163 ग्राम'],
+ ['basketball (size 7)','बास्केटबॉल (आकार 7)','567–650 g','567–650 ग्राम'],['volleyball','वॉलीबॉल','260–280 g','260–280 ग्राम'],['shuttlecock','शटलकॉक','4.74–5.50 g','4.74–5.50 ग्राम'],['table tennis ball','टेबल टेनिस गेंद','2.7 g','2.7 ग्राम'],['handball (men)','हैंडबॉल (पुरुष)','425–475 g','425–475 ग्राम']
+]},
+{id:'duration',d:'rules',q:['What is the standard playing time of {k}?','{k} का मानक खेल समय कितना होता है?'],rows:[
+ ['a football match','एक फुटबॉल मैच','90 min (2 × 45 min)','90 मिनट (2 × 45 मिनट)'],['a hockey match','एक हॉकी मैच','60 min (4 × 15 min)','60 मिनट (4 × 15 मिनट)'],['a basketball match (FIBA)','एक बास्केटबॉल मैच (FIBA)','40 min (4 × 10 min)','40 मिनट (4 × 10 मिनट)'],
+ ['a senior handball match','एक वरिष्ठ हैंडबॉल मैच','60 min (2 × 30 min)','60 मिनट (2 × 30 मिनट)'],['a senior men’s kabaddi match','एक वरिष्ठ पुरुष कबड्डी मैच','40 min (2 × 20 min)','40 मिनट (2 × 20 मिनट)'],['a netball match','एक नेटबॉल मैच','60 min (4 × 15 min)','60 मिनट (4 × 15 मिनट)'],['a water polo match','एक वाटर पोलो मैच','32 min (4 × 8 min)','32 मिनट (4 × 8 मिनट)']
+]},
+{id:'terms',d:'rules',q:['“{k}” is a term associated with which sport?','“{k}” शब्द किस खेल से संबंधित है?'],rows:[
+ ['Bully','बुली','Hockey','हॉकी'],['Penalty corner','पेनल्टी कॉर्नर','Hockey','हॉकी'],['Googly','गुगली','Cricket','क्रिकेट'],['Gully','गली','Cricket','क्रिकेट'],['LBW','एलबीडब्ल्यू','Cricket','क्रिकेट'],['Dunk','डंक','Basketball','बास्केटबॉल'],
+ ['Alley-oop','एली-ऊप','Basketball','बास्केटबॉल'],['Spike','स्पाइक','Volleyball','वॉलीबॉल'],['Libero','लिबेरो','Volleyball','वॉलीबॉल'],['Checkmate','चेकमेट','Chess','शतरंज'],['Stalemate','स्टेलमेट','Chess','शतरंज'],
+ ['Cant','कैंट','Kabaddi','कबड्डी'],['Lona','लोना','Kabaddi','कबड्डी'],['Bonus line','बोनस लाइन','Kabaddi','कबड्डी'],['Pole dive','पोल डाइव','Kho-Kho','खो-खो'],['Butterfly stroke','बटरफ्लाई स्ट्रोक','Swimming','तैराकी'],
+ ['Uppercut','अपरकट','Boxing','मुक्केबाज़ी'],['Ippon','इप्पोन','Judo','जूडो'],['Bogey','बोगी','Golf','गोल्फ'],['Caddie','कैडी','Golf','गोल्फ'],['Fosbury flop','फॉसबरी फ्लॉप','Athletics (high jump)','एथलेटिक्स (ऊँची कूद)'],
+ ['Tsukahara','सुकाहारा','Gymnastics','जिम्नास्टिक'],['Chukker','चक्कर (चुक्कर)','Polo','पोलो']
+]},
+{id:'trophies',d:'rules',q:['The {k} is associated with which sport?','{k} किस खेल से संबंधित है?'],rows:[
+ ['Durand Cup','डूरंड कप','Football','फुटबॉल'],['Santosh Trophy','संतोष ट्रॉफी','Football','फुटबॉल'],['Subroto Cup','सुब्रतो कप','Football','फुटबॉल'],['Merdeka Cup','मर्डेका कप','Football','फुटबॉल'],
+ ['Ranji Trophy','रणजी ट्रॉफी','Cricket','क्रिकेट'],['Duleep Trophy','दलीप ट्रॉफी','Cricket','क्रिकेट'],['Irani Cup','ईरानी कप','Cricket','क्रिकेट'],['Beighton Cup','बेटन कप','Hockey','हॉकी'],['Rangaswami Cup','रंगास्वामी कप','Hockey','हॉकी'],
+ ['Aga Khan Cup','आगा खान कप','Hockey','हॉकी'],['Sultan Azlan Shah Cup','सुल्तान अज़लान शाह कप','Hockey','हॉकी'],['Thomas Cup','थॉमस कप','Badminton (men’s team)','बैडमिंटन (पुरुष टीम)'],['Uber Cup','उबेर कप','Badminton (women’s team)','बैडमिंटन (महिला टीम)'],
+ ['Davis Cup','डेविस कप','Tennis (men’s team)','टेनिस (पुरुष टीम)'],['Swaythling Cup','स्वेथलिंग कप','Table tennis (men’s team)','टेबल टेनिस (पुरुष टीम)'],['Corbillon Cup','कॉर्बिलन कप','Table tennis (women’s team)','टेबल टेनिस (महिला टीम)'],
+ ['Ryder Cup','राइडर कप','Golf','गोल्फ'],['Stanley Cup','स्टेनली कप','Ice hockey','आइस हॉकी']
+]},
+{id:'athletics',d:'rules',q:['What is the {k}?','{k} कितना/कितनी है?'],r:['{v} is the standard:','{v} किसका मानक है?'],rows:[
+ ['length of a standard outdoor track (lane 1)','मानक आउटडोर ट्रैक की लंबाई (लेन 1)','400 m','400 मी'],['marathon distance','मैराथन की दूरी','42.195 km','42.195 किमी'],['standard steeplechase distance','मानक स्टीपलचेज़ दूरी','3000 m','3000 मी'],
+ ['men’s sprint hurdles distance','पुरुष स्प्रिंट बाधा दौड़ की दूरी','110 m','110 मी'],['women’s sprint hurdles distance','महिला स्प्रिंट बाधा दौड़ की दूरी','100 m','100 मी'],['diameter of the shot put circle','गोला फेंक वृत्त का व्यास','2.135 m','2.135 मी'],
+ ['diameter of the discus circle','चक्का फेंक वृत्त का व्यास','2.50 m','2.50 मी'],['length of the relay baton exchange zone','रिले बैटन विनिमय क्षेत्र की लंबाई','30 m','30 मी'],['width of a track lane','ट्रैक लेन की चौड़ाई','1.22 m','1.22 मी'],
+ ['width of the long jump take-off board','लंबी कूद टेक-ऑफ बोर्ड की चौड़ाई','20 cm','20 सेमी'],['angle of the throwing sector (shot, discus, hammer)','थ्रोइंग सेक्टर का कोण (गोला, चक्का, हैमर)','34.92°','34.92°']
+]},
+{id:'events',d:'rules',q:['How many events/disciplines are there in {k}?','{k} में कितनी स्पर्धाएँ/विधाएँ होती हैं?'],rows:[
+ ['the decathlon','डेकाथलॉन','10','10'],['the heptathlon','हेप्टाथलॉन','7','7'],['modern pentathlon','आधुनिक पेंटाथलॉन','5','5'],['the triathlon','ट्रायथलॉन','3','3'],['the individual medley (swimming strokes)','व्यक्तिगत मेडले (तैराकी स्ट्रोक)','4','4'],['the biathlon','बायथलॉन','2','2']
+]},
+{id:'points',d:'rules',q:['How many points are needed to win {k} (with a 2-point lead where applicable)?','{k} जीतने के लिए कितने अंक चाहिए (जहाँ लागू हो, 2 अंक की बढ़त के साथ)?'],rows:[
+ ['a volleyball set (sets 1–4)','वॉलीबॉल सेट (सेट 1–4)','25','25'],['the deciding 5th volleyball set','निर्णायक 5वाँ वॉलीबॉल सेट','15','15'],['a badminton game','बैडमिंटन गेम','21','21'],['a table tennis game','टेबल टेनिस गेम','11','11']
+],x:[['30','30'],['18','18']]}
+];
+
+/* =====================================================================
+   STANDALONE MCQs — first option is always correct (shuffled at build)
+   [domain, qEn, qHi, [[en,hi]×4], expEn, expHi]
+   ===================================================================== */
+const STANDALONE = [
+ ['hist','The ancient Olympic Games were first recorded in:','प्राचीन ओलंपिक खेलों का पहला अभिलेख किस वर्ष का है?',[['776 BC','776 ई.पू.'],['1896 AD','1896 ई.'],['393 AD','393 ई.'],['490 BC','490 ई.पू.']],'They were held at Olympia, Greece, in honour of Zeus.','ये यूनान के ओलंपिया में ज़्यूस के सम्मान में आयोजित होते थे।'],
+ ['hist','Which Roman emperor banned the ancient Olympic Games (393/394 AD)?','किस रोमन सम्राट ने प्राचीन ओलंपिक खेलों पर प्रतिबंध लगाया (393/394 ई.)?',[['Theodosius I','थियोडोसियस प्रथम'],['Nero','नीरो'],['Julius Caesar','जूलियस सीज़र'],['Constantine','कॉन्सटेंटाइन']],'Theodosius I abolished pagan festivals including the Olympics.','थियोडोसियस प्रथम ने ओलंपिक सहित मूर्तिपूजक उत्सवों को समाप्त किया।'],
+ ['hist','How many rings are there in the Olympic symbol?','ओलंपिक प्रतीक में कितने वलय (रिंग) होते हैं?',[['5','5'],['4','4'],['6','6'],['7','7']],'The five rings represent the union of the five inhabited continents.','पाँच वलय पाँच आबाद महाद्वीपों की एकता दर्शाते हैं।'],
+ ['hist','Which colour is NOT one of the five Olympic rings?','कौन-सा रंग पाँच ओलंपिक वलयों में नहीं है?',[['Orange','नारंगी'],['Blue','नीला'],['Green','हरा'],['Yellow','पीला']],'The rings are blue, yellow, black, green and red on a white background.','वलय सफेद पृष्ठभूमि पर नीले, पीले, काले, हरे और लाल हैं।'],
+ ['hist','The Olympic motto “Citius, Altius, Fortius” means:','ओलंपिक आदर्श वाक्य “सिटियस, अल्टियस, फोर्टियस” का अर्थ है:',[['Faster, Higher, Stronger','तेज़, ऊँचा, मज़बूत'],['Peace, Unity, Friendship','शांति, एकता, मित्रता'],['Faith, Hope, Victory','विश्वास, आशा, विजय'],['Play, Win, Celebrate','खेलो, जीतो, उत्सव मनाओ']],'“Communiter” (Together) was added in 2021.','2021 में “कम्यूनिटर” (एक साथ) जोड़ा गया।'],
+ ['hist','The word “Together” (Communiter) was added to the Olympic motto in:','ओलंपिक आदर्श वाक्य में “एक साथ” (कम्यूनिटर) शब्द कब जोड़ा गया?',[['2021','2021'],['2016','2016'],['2008','2008'],['2024','2024']],'The IOC Session approved it in July 2021 before Tokyo 2020.','टोक्यो 2020 से पहले जुलाई 2021 में IOC सत्र ने इसे स्वीकृत किया।'],
+ ['hist','The Olympic flame was first lit at the modern Games in:','आधुनिक खेलों में ओलंपिक ज्योति पहली बार कब जलाई गई?',[['1928 Amsterdam','1928 एम्स्टर्डम'],['1936 Berlin','1936 बर्लिन'],['1920 Antwerp','1920 एंटवर्प'],['1896 Athens','1896 एथेंस']],'The torch relay came later, in 1936 Berlin.','मशाल रिले बाद में 1936 बर्लिन में शुरू हुई।'],
+ ['hist','The first Winter Olympic Games (1924) were held at:','पहले शीतकालीन ओलंपिक खेल (1924) कहाँ हुए?',[['Chamonix, France','शैमॉनिक्स, फ्रांस'],['St. Moritz, Switzerland','सेंट मोरिट्ज़, स्विट्ज़रलैंड'],['Oslo, Norway','ओस्लो, नॉर्वे'],['Lake Placid, USA','लेक प्लेसिड, अमेरिका']],'','' ],
+ ['hist','The first Paralympic Games were held in 1960 at:','पहले पैरालंपिक खेल 1960 में कहाँ हुए?',[['Rome','रोम'],['Tokyo','टोक्यो'],['London','लंदन'],['Stoke Mandeville','स्टोक मैंडविल']],'They were held in Rome right after the 1960 Olympics.','ये 1960 ओलंपिक के तुरंत बाद रोम में हुए।'],
+ ['hist','The first (summer) Youth Olympic Games were held in 2010 at:','पहले (ग्रीष्मकालीन) युवा ओलंपिक खेल 2010 में कहाँ हुए?',[['Singapore','सिंगापुर'],['Nanjing','नानजिंग'],['Buenos Aires','ब्यूनस आयर्स'],['Innsbruck','इंसब्रुक']],'','' ],
+ ['hist','How many Olympic gold medals has India won in men’s field hockey?','भारत ने पुरुष हॉकी में कितने ओलंपिक स्वर्ण पदक जीते हैं?',[['8','8'],['6','6'],['10','10'],['7','7']],'1928, 1932, 1936, 1948, 1952, 1956, 1964 and 1980.','1928, 1932, 1936, 1948, 1952, 1956, 1964 और 1980।'],
+ ['hist','India’s first individual Olympic gold medallist is:','भारत के पहले व्यक्तिगत ओलंपिक स्वर्ण पदक विजेता कौन हैं?',[['Abhinav Bindra','अभिनव बिंद्रा'],['Neeraj Chopra','नीरज चोपड़ा'],['Rajyavardhan Singh Rathore','राज्यवर्धन सिंह राठौड़'],['Leander Paes','लिएंडर पेस']],'Abhinav Bindra won the 10 m air rifle at Beijing 2008.','अभिनव बिंद्रा ने बीजिंग 2008 में 10 मी एयर राइफल जीती।'],
+ ['hist','The first Indian woman to win an Olympic medal is:','ओलंपिक पदक जीतने वाली पहली भारतीय महिला कौन हैं?',[['Karnam Malleswari','कर्णम मल्लेश्वरी'],['P.T. Usha','पी.टी. उषा'],['Saina Nehwal','साइना नेहवाल'],['M.C. Mary Kom','एम.सी. मैरी कॉम']],'She won weightlifting bronze at Sydney 2000.','उन्होंने सिडनी 2000 में भारोत्तोलन में कांस्य जीता।'],
+ ['hist','India’s first Olympic gold medal in athletics was won by:','एथलेटिक्स में भारत का पहला ओलंपिक स्वर्ण किसने जीता?',[['Neeraj Chopra','नीरज चोपड़ा'],['Milkha Singh','मिल्खा सिंह'],['P.T. Usha','पी.टी. उषा'],['Anju Bobby George','अंजू बॉबी जॉर्ज']],'Javelin throw, Tokyo 2020 (held in 2021).','भाला फेंक, टोक्यो 2020 (2021 में आयोजित)।'],
+ ['hist','The first individual Olympic medal for independent India was won by:','स्वतंत्र भारत के लिए पहला व्यक्तिगत ओलंपिक पदक किसने जीता?',[['K.D. Jadhav','के.डी. जाधव'],['Milkha Singh','मिल्खा सिंह'],['Leander Paes','लिएंडर पेस'],['Norman Pritchard','नॉर्मन प्रिचर्ड']],'Wrestling bronze at Helsinki 1952.','हेलसिंकी 1952 में कुश्ती में कांस्य।'],
+ ['hist','Who was the first president of the Indian Olympic Association?','भारतीय ओलंपिक संघ के पहले अध्यक्ष कौन थे?',[['Sir Dorabji Tata','सर दोराबजी टाटा'],['Maharaja Yadavindra Singh','महाराजा यादविंद्र सिंह'],['G.D. Sondhi','जी.डी. सोंधी'],['A.G. Noehren','ए.जी. नोहरेन']],'The IOA was founded in 1927.','IOA की स्थापना 1927 में हुई।'],
+ ['hist','The main aim of physical education is:','शारीरिक शिक्षा का मुख्य उद्देश्य है:',[['All-round (harmonious) development of the individual','व्यक्ति का सर्वांगीण (संतुलित) विकास'],['Winning medals only','केवल पदक जीतना'],['Developing muscles only','केवल मांसपेशियों का विकास'],['Recreation only','केवल मनोरंजन']],'PE aims at physical, mental, social and emotional development.','शारीरिक शिक्षा शारीरिक, मानसिक, सामाजिक व भावनात्मक विकास का लक्ष्य रखती है।'],
+ ['hist','In which year did Paris host the Summer Olympics for the third time?','पेरिस ने तीसरी बार ग्रीष्मकालीन ओलंपिक की मेजबानी किस वर्ष की?',[['2024','2024'],['1924','1924'],['1900','1900'],['2020','2020']],'Paris hosted in 1900, 1924 and 2024.','पेरिस ने 1900, 1924 और 2024 में मेजबानी की।'],
+ ['hist','At Paris 2024, Manu Bhaker became the first Indian after independence to:','पेरिस 2024 में मनु भाकर स्वतंत्रता के बाद ऐसा करने वाली पहली भारतीय बनीं:',[['Win two medals at a single Olympic Games','एक ही ओलंपिक में दो पदक जीतना'],['Win a gold in shooting','निशानेबाज़ी में स्वर्ण जीतना'],['Carry the flag at the opening ceremony','उद्घाटन समारोह में ध्वज उठाना'],['Win a medal in archery','तीरंदाज़ी में पदक जीतना']],'She won two bronze medals in shooting.','उन्होंने निशानेबाज़ी में दो कांस्य पदक जीते।'],
+ ['anat','The maximum heart rate of a person is commonly estimated as:','किसी व्यक्ति की अधिकतम हृदय गति का सामान्य अनुमान है:',[['220 − age','220 − आयु'],['200 − age','200 − आयु'],['180 + age','180 + आयु'],['220 + age','220 + आयु']],'This is the most widely used age-predicted formula.','यह सबसे व्यापक रूप से प्रयुक्त आयु-आधारित सूत्र है।'],
+ ['anat','Which blood cells mainly fight infection?','कौन-सी रक्त कोशिकाएँ मुख्य रूप से संक्रमण से लड़ती हैं?',[['White blood cells (leucocytes)','श्वेत रक्त कणिकाएँ (ल्यूकोसाइट्स)'],['Red blood cells','लाल रक्त कणिकाएँ'],['Platelets','प्लेटलेट्स'],['Plasma proteins','प्लाज़्मा प्रोटीन']],'','' ],
+ ['anat','Oxygen in the blood is mainly carried by:','रक्त में ऑक्सीजन मुख्यतः किसके द्वारा ले जाई जाती है?',[['Haemoglobin','हीमोग्लोबिन'],['Myoglobin','मायोग्लोबिन'],['Plasma','प्लाज़्मा'],['Platelets','प्लेटलेट्स']],'Haemoglobin in red blood cells binds oxygen.','लाल रक्त कणिकाओं का हीमोग्लोबिन ऑक्सीजन से जुड़ता है।'],
+ ['anat','The structural and functional unit of the kidney is:','वृक्क (किडनी) की संरचनात्मक व क्रियात्मक इकाई है:',[['Nephron','नेफ्रॉन'],['Neuron','न्यूरॉन'],['Alveolus','कूपिका (एल्वियोलस)'],['Sarcomere','सार्कोमियर']],'','' ],
+ ['anat','The basic contractile unit of a muscle fibre is the:','मांसपेशी तंतु की मूल संकुचनशील इकाई है:',[['Sarcomere','सार्कोमियर'],['Nephron','नेफ्रॉन'],['Myelin','मायलिन'],['Tendon','टेंडन']],'Sarcomeres contain actin and myosin filaments.','सार्कोमियर में एक्टिन और मायोसिन तंतु होते हैं।'],
+ ['anat','The structural and functional unit of the nervous system is the:','तंत्रिका तंत्र की संरचनात्मक व क्रियात्मक इकाई है:',[['Neuron','न्यूरॉन'],['Nephron','नेफ्रॉन'],['Synapse','सिनैप्स'],['Axon','एक्सॉन']],'','' ],
+ ['anat','Which blood group is known as the universal donor?','किस रक्त समूह को सार्वभौमिक दाता कहा जाता है?',[['O negative','O निगेटिव'],['AB positive','AB पॉज़िटिव'],['A positive','A पॉज़िटिव'],['B negative','B निगेटिव']],'AB positive is the universal recipient.','AB पॉज़िटिव सार्वभौमिक ग्राही है।'],
+ ['anat','Exchange of gases in the lungs takes place in the:','फेफड़ों में गैसों का आदान-प्रदान कहाँ होता है?',[['Alveoli','कूपिकाएँ (एल्वियोली)'],['Bronchi','श्वसनी (ब्रोंकाई)'],['Trachea','श्वासनली'],['Pharynx','ग्रसनी']],'','' ],
+ ['anat','The natural pacemaker of the heart is the:','हृदय का प्राकृतिक पेसमेकर है:',[['Sino-atrial (SA) node','साइनो-एट्रियल (SA) नोड'],['Atrio-ventricular (AV) node','एट्रियो-वेंट्रिकुलर (AV) नोड'],['Bundle of His','हिज़ का बंडल'],['Purkinje fibres','पर्किंजे तंतु']],'','' ],
+ ['anat','“Athlete’s heart” typically shows:','“एथलीट हार्ट” में सामान्यतः क्या दिखता है?',[['Enlarged heart with lower resting heart rate','बड़ा हृदय और कम विश्राम हृदय गति'],['Smaller heart with higher resting heart rate','छोटा हृदय और अधिक विश्राम हृदय गति'],['Irregular heartbeat always','हमेशा अनियमित धड़कन'],['No change in heart size','हृदय के आकार में कोई परिवर्तन नहीं']],'Endurance training causes cardiac hypertrophy and bradycardia at rest.','सहनशीलता प्रशिक्षण से हृदय अतिवृद्धि व विश्राम में मंद हृदय गति होती है।'],
+ ['anat','VO₂ max refers to:','VO₂ max का अर्थ है:',[['Maximum rate of oxygen consumption during exercise','व्यायाम के दौरान ऑक्सीजन उपभोग की अधिकतम दर'],['Maximum lung volume','फेफड़ों का अधिकतम आयतन'],['Maximum heart rate','अधिकतम हृदय गति'],['Volume of oxygen in blood at rest','विश्राम में रक्त में ऑक्सीजन की मात्रा']],'It is the best single indicator of aerobic fitness.','यह वायवीय फिटनेस का सर्वोत्तम एकल सूचक है।'],
+ ['kine','Ignoring air resistance (equal release and landing height), the optimum angle of projection for maximum distance is:','वायु प्रतिरोध की उपेक्षा करते हुए (समान प्रक्षेपण व अवतरण ऊँचाई), अधिकतम दूरी हेतु प्रक्षेपण का इष्टतम कोण है:',[['45°','45°'],['30°','30°'],['60°','60°'],['90°','90°']],'In real throws (release above landing height) the optimum is slightly less than 45°.','वास्तविक थ्रो में (प्रक्षेपण अवतरण से ऊँचा) इष्टतम कोण 45° से थोड़ा कम होता है।'],
+ ['kine','Stability of a body increases when:','किसी शरीर का स्थायित्व कब बढ़ता है?',[['Base of support is wider and centre of gravity is lower','आधार चौड़ा हो और गुरुत्व केंद्र नीचा हो'],['Base is narrower and centre of gravity is higher','आधार संकरा हो और गुरुत्व केंद्र ऊँचा हो'],['Body weight decreases','शरीर का भार घटे'],['Line of gravity falls outside the base','गुरुत्व रेखा आधार से बाहर गिरे']],'','' ],
+ ['kine','In an adult standing upright, the centre of gravity lies approximately at the level of:','सीधे खड़े वयस्क में गुरुत्व केंद्र लगभग किस स्तर पर होता है?',[['Second sacral vertebra (S2)','द्वितीय त्रिक कशेरुका (S2)'],['Seventh cervical vertebra','सातवीं ग्रीवा कशेरुका'],['Navel of the sternum','उरोस्थि का मध्य'],['Knee joint','घुटने का जोड़']],'','' ],
+ ['kine','A diver tucks the body to spin faster. This is explained by conservation of:','गोताखोर तेज़ घूमने के लिए शरीर सिकोड़ता है। इसे किसके संरक्षण से समझाया जाता है?',[['Angular momentum','कोणीय संवेग'],['Linear momentum','रेखीय संवेग'],['Mass','द्रव्यमान'],['Heat energy','ऊष्मा ऊर्जा']],'Reducing moment of inertia increases angular velocity.','जड़त्व आघूर्ण घटने से कोणीय वेग बढ़ता है।'],
+ ['kine','Kinesiology is the scientific study of:','काइनेसियोलॉजी किसका वैज्ञानिक अध्ययन है?',[['Human movement','मानव गति'],['Human diseases','मानव रोग'],['Nutrition','पोषण'],['Human behaviour only','केवल मानव व्यवहार']],'','' ],
+ ['kine','Spikes on athletic shoes are mainly used to increase:','एथलेटिक जूतों में स्पाइक्स मुख्यतः किसे बढ़ाने के लिए होते हैं?',[['Friction (grip)','घर्षण (पकड़)'],['Body weight','शरीर का भार'],['Air resistance','वायु प्रतिरोध'],['Buoyancy','उत्प्लावकता']],'','' ],
+ ['train','The FITT principle stands for:','FITT सिद्धांत का पूर्ण रूप है:',[['Frequency, Intensity, Time, Type','आवृत्ति, तीव्रता, समय, प्रकार'],['Fitness, Intensity, Training, Test','फिटनेस, तीव्रता, प्रशिक्षण, परीक्षण'],['Flexibility, Intensity, Time, Tempo','लचीलापन, तीव्रता, समय, टेम्पो'],['Frequency, Interval, Training, Type','आवृत्ति, अंतराल, प्रशिक्षण, प्रकार']],'','' ],
+ ['train','The main components of training load are:','प्रशिक्षण भार के मुख्य घटक हैं:',[['Intensity and volume (with density)','तीव्रता और मात्रा (घनत्व सहित)'],['Speed and agility','गति और चपलता'],['Diet and sleep','आहार और नींद'],['Warm-up and cool-down','वार्म-अप और कूल-डाउन']],'','' ],
+ ['train','The ultimate aim of sports training is:','खेल प्रशिक्षण का अंतिम लक्ष्य है:',[['To achieve the highest possible performance','अधिकतम संभव प्रदर्शन प्राप्त करना'],['To reduce body weight','शरीर का भार कम करना'],['To learn rules of games','खेलों के नियम सीखना'],['Only recreation','केवल मनोरंजन']],'','' ],
+ ['train','“Fartlek” is a Swedish word meaning:','“फार्टलेक” स्वीडिश शब्द है जिसका अर्थ है:',[['Speed play','स्पीड प्ले (गति का खेल)'],['Slow running','धीमी दौड़'],['Hill climbing','पहाड़ चढ़ना'],['Rest interval','विश्राम अंतराल']],'','' ],
+ ['psy','In Maslow’s hierarchy, the highest level of need is:','मास्लो के पदानुक्रम में सर्वोच्च आवश्यकता है:',[['Self-actualization','आत्म-सिद्धि'],['Safety','सुरक्षा'],['Esteem','सम्मान'],['Physiological needs','शारीरिक आवश्यकताएँ']],'','' ],
+ ['psy','The final stage of motor learning (Fitts & Posner) is the:','गामक अधिगम (फिट्स एवं पॉस्नर) की अंतिम अवस्था है:',[['Autonomous stage','स्वायत्त अवस्था'],['Cognitive stage','संज्ञानात्मक अवस्था'],['Associative stage','साहचर्य अवस्था'],['Verbal stage','मौखिक अवस्था']],'In this stage the skill becomes automatic.','इस अवस्था में कौशल स्वचालित हो जाता है।'],
+ ['psy','According to the inverted-U hypothesis, performance is best at:','उल्टा-U परिकल्पना के अनुसार प्रदर्शन सर्वोत्तम कब होता है?',[['A moderate (optimal) level of arousal','मध्यम (इष्टतम) उत्तेजना स्तर पर'],['Very low arousal','बहुत कम उत्तेजना पर'],['Very high arousal','बहुत अधिक उत्तेजना पर'],['Zero arousal','शून्य उत्तेजना पर']],'','' ],
+ ['psy','Sports psychology mainly studies:','खेल मनोविज्ञान मुख्यतः किसका अध्ययन करता है?',[['Behaviour and mental processes of people in sport','खेल में लोगों का व्यवहार और मानसिक प्रक्रियाएँ'],['Rules of games','खेलों के नियम'],['Structure of bones','अस्थियों की संरचना'],['Sports equipment design','खेल उपकरण डिज़ाइन']],'','' ],
+ ['test','Body Mass Index (BMI) is calculated as:','बॉडी मास इंडेक्स (BMI) की गणना कैसे होती है?',[['Weight (kg) ÷ Height² (m²)','भार (किग्रा) ÷ ऊँचाई² (मी²)'],['Height (m) ÷ Weight (kg)','ऊँचाई (मी) ÷ भार (किग्रा)'],['Weight (kg) × Height (m)','भार (किग्रा) × ऊँचाई (मी)'],['Weight (kg) ÷ Height (cm)','भार (किग्रा) ÷ ऊँचाई (सेमी)']],'','' ],
+ ['test','A test that gives consistent results on repeated administration is said to be:','बार-बार देने पर समान परिणाम देने वाला परीक्षण कहलाता है:',[['Reliable','विश्वसनीय'],['Valid','वैध'],['Objective','वस्तुनिष्ठ'],['Normative','मानकीय']],'','' ],
+ ['health','In adult CPR, the ratio of chest compressions to rescue breaths is:','वयस्क CPR में छाती संपीड़न और बचाव श्वास का अनुपात है:',[['30 : 2','30 : 2'],['15 : 1','15 : 1'],['5 : 1','5 : 1'],['20 : 5','20 : 5']],'','' ],
+ ['health','The recommended rate of chest compressions in adult CPR is:','वयस्क CPR में छाती संपीड़न की अनुशंसित दर है:',[['100–120 per minute','100–120 प्रति मिनट'],['60–80 per minute','60–80 प्रति मिनट'],['140–160 per minute','140–160 प्रति मिनट'],['30–40 per minute','30–40 प्रति मिनट']],'','' ],
+ ['health','The recommended chest compression depth for an adult in CPR is:','वयस्क CPR में छाती संपीड़न की अनुशंसित गहराई है:',[['5–6 cm','5–6 सेमी'],['1–2 cm','1–2 सेमी'],['8–10 cm','8–10 सेमी'],['3 cm','3 सेमी']],'','' ],
+ ['health','How much energy does 1 gram of fat provide?','1 ग्राम वसा कितनी ऊर्जा देती है?',[['9 kcal','9 किलो कैलोरी'],['4 kcal','4 किलो कैलोरी'],['7 kcal','7 किलो कैलोरी'],['12 kcal','12 किलो कैलोरी']],'Carbohydrates and proteins give about 4 kcal per gram.','कार्बोहाइड्रेट और प्रोटीन लगभग 4 किलो कैलोरी प्रति ग्राम देते हैं।'],
+ ['health','The main source of energy in a balanced diet is:','संतुलित आहार में ऊर्जा का मुख्य स्रोत है:',[['Carbohydrates','कार्बोहाइड्रेट'],['Vitamins','विटामिन'],['Minerals','खनिज'],['Water','जल']],'','' ],
+ ['health','In first aid, the “golden hour” refers to:','प्राथमिक चिकित्सा में “गोल्डन ऑवर” का अर्थ है:',[['The first hour after a serious injury','गंभीर चोट के बाद का पहला घंटा'],['One hour of exercise daily','प्रतिदिन एक घंटे का व्यायाम'],['The hour before a match','मैच से पहले का घंटा'],['The hour after a meal','भोजन के बाद का घंटा']],'Prompt treatment in this period greatly improves survival.','इस अवधि में शीघ्र उपचार से जीवित रहने की संभावना बहुत बढ़ जाती है।'],
+ ['health','In the first 48 hours after a sprain, one should apply:','मोच के बाद पहले 48 घंटों में क्या लगाना चाहिए?',[['Ice (cold compress)','बर्फ (ठंडी सिकाई)'],['Hot water bag','गर्म पानी की थैली'],['Vigorous massage','ज़ोरदार मालिश'],['Heat lamp','हीट लैंप']],'Cold reduces swelling and pain (RICE).','ठंडक सूजन और दर्द कम करती है (RICE)।'],
+ ['health','The World Health Organization (WHO) was established in:','विश्व स्वास्थ्य संगठन (WHO) की स्थापना कब हुई?',[['1948','1948'],['1945','1945'],['1950','1950'],['1919','1919']],'Its founding day, 7 April, is World Health Day.','इसका स्थापना दिवस 7 अप्रैल विश्व स्वास्थ्य दिवस है।'],
+ ['rules','The shot clock in basketball (FIBA) is:','बास्केटबॉल (FIBA) में शॉट क्लॉक कितनी होती है?',[['24 seconds','24 सेकंड'],['30 seconds','30 सेकंड'],['35 seconds','35 सेकंड'],['20 seconds','20 सेकंड']],'','' ],
+ ['rules','In football, the penalty mark is how far from the goal line?','फुटबॉल में पेनल्टी मार्क गोल रेखा से कितनी दूरी पर होता है?',[['11 m','11 मी'],['9.15 m','9.15 मी'],['16.5 m','16.5 मी'],['5.5 m','5.5 मी']],'','' ],
+ ['rules','In hockey, a penalty stroke is taken from a spot at a distance of:','हॉकी में पेनल्टी स्ट्रोक कितनी दूरी के स्पॉट से लिया जाता है?',[['6.40 m','6.40 मी'],['14.63 m','14.63 मी'],['9.14 m','9.14 मी'],['5 m','5 मी']],'','' ],
+ ['rules','The length of a cricket pitch (between the stumps) is:','क्रिकेट पिच की लंबाई (स्टंपों के बीच) कितनी है?',[['22 yards (20.12 m)','22 गज़ (20.12 मी)'],['20 yards (18.29 m)','20 गज़ (18.29 मी)'],['24 yards (21.95 m)','24 गज़ (21.95 मी)'],['25 yards (22.86 m)','25 गज़ (22.86 मी)']],'','' ],
+ ['rules','How many squares are there on a chess board?','शतरंज की बिसात पर कितने खाने होते हैं?',[['64','64'],['32','32'],['81','81'],['100','100']],'Each player starts with 16 pieces.','प्रत्येक खिलाड़ी 16 मोहरों से शुरू करता है।'],
+ ['rules','The correct order of strokes in an individual medley swimming race is:','व्यक्तिगत मेडले तैराकी में स्ट्रोकों का सही क्रम है:',[['Butterfly, Backstroke, Breaststroke, Freestyle','बटरफ्लाई, बैकस्ट्रोक, ब्रेस्टस्ट्रोक, फ्रीस्टाइल'],['Freestyle, Butterfly, Backstroke, Breaststroke','फ्रीस्टाइल, बटरफ्लाई, बैकस्ट्रोक, ब्रेस्टस्ट्रोक'],['Backstroke, Breaststroke, Butterfly, Freestyle','बैकस्ट्रोक, ब्रेस्टस्ट्रोक, बटरफ्लाई, फ्रीस्टाइल'],['Breaststroke, Butterfly, Freestyle, Backstroke','ब्रेस्टस्ट्रोक, बटरफ्लाई, फ्रीस्टाइल, बैकस्ट्रोक']],'In the medley relay the order is backstroke, breaststroke, butterfly, freestyle.','मेडले रिले में क्रम बैकस्ट्रोक, ब्रेस्टस्ट्रोक, बटरफ्लाई, फ्रीस्टाइल होता है।'],
+ ['rules','The length of an Olympic-size swimming pool is:','ओलंपिक आकार के तरणताल की लंबाई है:',[['50 m','50 मी'],['25 m','25 मी'],['100 m','100 मी'],['33 m','33 मी']],'','' ],
+ ['rules','In kabaddi, a “Lona” (all-out) earns the scoring team how many bonus points?','कबड्डी में “लोना” (ऑल-आउट) पर स्कोर करने वाली टीम को कितने बोनस अंक मिलते हैं?',[['2','2'],['1','1'],['3','3'],['5','5']],'','' ],
+ ['rules','The maximum duration of a raid in kabaddi is:','कबड्डी में एक रेड की अधिकतम अवधि कितनी है?',[['30 seconds','30 सेकंड'],['20 seconds','20 सेकंड'],['45 seconds','45 सेकंड'],['60 seconds','60 सेकंड']],'','' ]
+];
+
+/* =====================================================================
+   BANK BUILDER
+   ===================================================================== */
+function mkQ(id,d,qEn,qHi,correct,ds,expEn,expHi,ck,calc){
+  const R=rng(seedOf(id+'#opts'));
+  const all=shuffle([correct,...ds],R);
+  const ans=all.findIndex(o=>o===correct);
+  return {id,d,qEn,qHi,opts:all.map(o=>({en:String(o[0]),hi:String(o[1])})),ans,expEn,expHi,ck,calc:!!calc,src:'engine'};
+}
+const fill=(t,k,v)=>t.replace('{k}',k).replace('{v}',v);
+function buildTable(t){
+  const out=[];
+  const keyCount={},valCount={};
+  t.rows.forEach(r=>{keyCount[r[0]]=(keyCount[r[0]]||0)+1;valCount[r[2]]=(valCount[r[2]]||0)+1;});
+  const valPool=[];const seenV=new Set();
+  t.rows.forEach(r=>{if(!seenV.has(r[2])){seenV.add(r[2]);valPool.push([r[2],r[3]??r[2]]);}});
+  (t.x||[]).forEach(e=>{if(!seenV.has(e[0])){seenV.add(e[0]);valPool.push(e);}});
+  t.rows.forEach(r=>{
+    const [kEn,kHi,vEn,vHi0,nEn,nHi]=r; const vHi=vHi0??vEn;
+    const id=`${t.id}:${hashStr(kEn)}:f`;
+    const R=rng(seedOf(id));
+    const ds=shuffle(valPool.filter(v=>v[0]!==vEn),R).slice(0,3);
+    if(ds.length===3){
+      out.push(mkQ(id,t.d,fill(t.q[0],kEn,vEn),fill(t.q[1],kHi,vHi),[vEn,vHi],ds,
+        `Correct answer: ${vEn}.`+(nEn?' '+nEn:''),`सही उत्तर: ${vHi}।`+(nHi?' '+nHi:''),`${t.id}|${kEn}|f`,false));
+    }
+    if(t.r && keyCount[kEn]===1 && valCount[vEn]===1){
+      const rid=`${t.id}:${hashStr(kEn)}:r`;
+      const R2=rng(seedOf(rid));
+      const kds=shuffle(t.rows.filter(x=>x[0]!==kEn).map(x=>[x[0],x[1]]),R2).slice(0,3);
+      if(kds.length===3){
+        out.push(mkQ(rid,t.d,fill(t.r[0],kEn,vEn),fill(t.r[1],kHi,vHi),[kEn,kHi],kds,
+          `${vEn} → ${kEn}.`+(nEn?' '+nEn:''),`${vHi} → ${kHi}।`+(nHi?' '+nHi:''),`${t.id}|${kEn}|r`,false));
+      }
+    }
+  });
+  return out;
+}
+function pickDistractors(correct,cands,fmt=x=>x){
+  const used=new Set([fmt(correct)]);const res=[];
+  for(const c of cands){const f=fmt(c);if(Number.isFinite(c)&&c>=0&&!used.has(f)){used.add(f);res.push(c);}if(res.length===3)break;}
+  let k=1;while(res.length<3){const c=correct+k;const f=fmt(c);if(!used.has(f)){used.add(f);res.push(c);}k++;}
+  return res;
+}
+function computedQs(){
+  const out=[];
+  const add=(id,d,qEn,qHi,c,ds,eEn,eHi,fmt=x=>String(x))=>{
+    out.push(mkQ('calc:'+id,d,qEn,qHi,[fmt(c),fmt(c)],ds.map(x=>[fmt(x),fmt(x)]),eEn,eHi,'calc|'+id,true));
+  };
+  // Tournaments — knockout matches
+  for(let n=5;n<=40;n++){const c=n-1;add('ko-m-'+n,'admin',`In a knockout tournament of ${n} teams, how many matches are played in total?`,`${n} टीमों के नॉकआउट टूर्नामेंट में कुल कितने मैच खेले जाते हैं?`,c,pickDistractors(c,[n,n-2,n*(n-1)/2,n+1]),`Total matches in knockout = N − 1 = ${n} − 1 = ${c}.`,`नॉकआउट में कुल मैच = N − 1 = ${n} − 1 = ${c}।`);}
+  // single league
+  for(let n=4;n<=30;n++){const c=n*(n-1)/2;add('sl-m-'+n,'admin',`In a single league (round robin) tournament of ${n} teams, how many matches are played?`,`${n} टीमों के एकल लीग (राउंड रॉबिन) टूर्नामेंट में कितने मैच खेले जाते हैं?`,c,pickDistractors(c,[n*(n-1),n-1,n*(n+1)/2,(n-1)*(n-2)/2]),`Single league matches = N(N − 1)/2 = ${n}×${n-1}/2 = ${c}.`,`एकल लीग मैच = N(N − 1)/2 = ${n}×${n-1}/2 = ${c}।`);}
+  // double league
+  for(let n=4;n<=20;n++){const c=n*(n-1);add('dl-m-'+n,'admin',`In a double league tournament of ${n} teams, how many matches are played?`,`${n} टीमों के दोहरे लीग टूर्नामेंट में कितने मैच खेले जाते हैं?`,c,pickDistractors(c,[n*(n-1)/2,n*n,(n-1)*(n-1),n*(n+1)]),`Double league matches = N(N − 1) = ${n}×${n-1} = ${c}.`,`दोहरे लीग मैच = N(N − 1) = ${n}×${n-1} = ${c}।`);}
+  // byes
+  for(let n=5;n<=40;n++){let p=1;while(p<n)p*=2;if(p===n)continue;const c=p-n;add('ko-b-'+n,'admin',`In a knockout tournament of ${n} teams, how many byes are given?`,`${n} टीमों के नॉकआउट टूर्नामेंट में कितनी बाई दी जाती हैं?`,c,pickDistractors(c,[n-p/2,c+1,c-1,c+2]),`Byes = next power of 2 − N = ${p} − ${n} = ${c}.`,`बाई = 2 की अगली घात − N = ${p} − ${n} = ${c}।`);}
+  // rounds
+  [6,10,12,20,28,40,50,64,100,128].forEach(n=>{const c=Math.ceil(Math.log2(n));add('ko-r-'+n,'admin',`How many rounds are needed in a knockout tournament of ${n} teams?`,`${n} टीमों के नॉकआउट टूर्नामेंट में कितने राउंड होंगे?`,c,pickDistractors(c,[c+1,c-1,c+2,Math.round(n/2)]),`Rounds = smallest r with 2^r ≥ ${n} → r = ${c}.`,`राउंड = सबसे छोटा r जिसके लिए 2^r ≥ ${n} → r = ${c}।`);});
+  // HR max
+  for(let a=16;a<=60;a+=2){const c=220-a;add('hrmax-'+a,'train',`Using 220 − age, what is the estimated maximum heart rate of a ${a}-year-old athlete?`,`220 − आयु सूत्र से ${a} वर्षीय खिलाड़ी की अनुमानित अधिकतम हृदय गति कितनी है?`,c,pickDistractors(c,[c+10,c-10,c+20,c-20]),`HRmax = 220 − ${a} = ${c} beats/min.`,`HRmax = 220 − ${a} = ${c} धड़कन/मिनट।`,x=>x+' bpm');}
+  // Karvonen
+  const ages=[20,25,30,35,40,45],rhrs=[60,70,80],ints=[60,70,80];
+  ages.forEach((a,i)=>rhrs.forEach((r,j)=>ints.forEach((p,k)=>{if((i+j+k)%2)return;const hrr=220-a-r;const c=Math.round(hrr*p/100+r);
+    add(`karv-${a}-${r}-${p}`,'train',`Using the Karvonen formula, find the target heart rate at ${p}% intensity for a ${a}-year-old with a resting heart rate of ${r} bpm.`,`कार्वोनेन सूत्र से ${a} वर्षीय व्यक्ति (विश्राम हृदय गति ${r}) के लिए ${p}% तीव्रता पर लक्ष्य हृदय गति ज्ञात कीजिए।`,c,pickDistractors(c,[Math.round((220-a)*p/100),c+8,c-8,c+15]),`THR = (HRmax − RHR) × % + RHR = (${220-a} − ${r}) × ${p/100} + ${r} = ${c} bpm.`,`THR = (HRmax − RHR) × % + RHR = (${220-a} − ${r}) × ${p/100} + ${r} = ${c} धड़कन/मिनट।`,x=>x+' bpm');})));
+  // BMI
+  for(let w=45;w<=95;w+=5)[1.5,1.6,1.7,1.8].forEach(h=>{const c=Math.round(w/(h*h)*10)/10;const f=x=>(Math.round(x*10)/10).toFixed(1);
+    add(`bmi-${w}-${h}`,'test',`Calculate the BMI of a person weighing ${w} kg with a height of ${h.toFixed(2)} m.`,`${w} किग्रा भार और ${h.toFixed(2)} मी ऊँचाई वाले व्यक्ति का BMI ज्ञात कीजिए।`,c,[c+2.4,c-2.4,c+4.8],`BMI = ${w} ÷ (${h.toFixed(2)})² = ${f(c)} kg/m².`,`BMI = ${w} ÷ (${h.toFixed(2)})² = ${f(c)} किग्रा/मी²।`,f);});
+  // BMI category
+  const cats=[['Underweight','कम वज़न'],['Normal weight','सामान्य वज़न'],['Overweight','अधिक वज़न'],['Obese','मोटापा']];
+  [16.5,17.8,19.4,21.6,22.1,24.6,25.4,26.3,28.9,31.2,34.7,37.5,41.2].forEach(b=>{const ci=b<18.5?0:b<25?1:b<30?2:3;
+    out.push(mkQ('calc:bmicat-'+b,'test',`According to WHO adult classification, a BMI of ${b} kg/m² is categorised as:`,`WHO वयस्क वर्गीकरण के अनुसार ${b} किग्रा/मी² का BMI किस श्रेणी में आता है?`,cats[ci],cats.filter((_,i)=>i!==ci),'WHO: <18.5 underweight, 18.5–24.9 normal, 25–29.9 overweight, ≥30 obese.','WHO: <18.5 कम वज़न, 18.5–24.9 सामान्य, 25–29.9 अधिक वज़न, ≥30 मोटापा।','calc|bmicat-'+b,true));});
+  // Statistics: mean / median / range / mode
+  for(let i=0;i<20;i++){const R=rng(seedOf('mean'+i));const a=[];while(a.length<5){const v=10+Math.floor(R()*50);if(!a.includes(v))a.push(v);}
+    let s=a.reduce((x,y)=>x+y,0);a[4]+=(5-s%5)%5;s=a.reduce((x,y)=>x+y,0);const m=s/5;const so=[...a].sort((x,y)=>x-y);
+    add('mean-'+a.join('-'),'test',`Find the mean of the scores: ${a.join(', ')}`,`अंकों का माध्य ज्ञात कीजिए: ${a.join(', ')}`,m,pickDistractors(m,[so[2],m+2,m-2,m+1]),`Mean = ${s} ÷ 5 = ${m}.`,`माध्य = ${s} ÷ 5 = ${m}।`);}
+  for(let i=0;i<20;i++){const R=rng(seedOf('median'+i));const n=i%2?7:5;const a=[];while(a.length<n){const v=5+Math.floor(R()*80);if(!a.includes(v))a.push(v);}
+    const so=[...a].sort((x,y)=>x-y);const c=so[(n-1)/2];
+    add('median-'+a.join('-'),'test',`Find the median of the scores: ${a.join(', ')}`,`अंकों की माध्यिका ज्ञात कीजिए: ${a.join(', ')}`,c,pickDistractors(c,[so[(n-1)/2-1],so[(n-1)/2+1],a[(n-1)/2],Math.round(a.reduce((x,y)=>x+y,0)/n)]),`Arranged: ${so.join(', ')} → middle value = ${c}.`,`क्रमबद्ध: ${so.join(', ')} → मध्य मान = ${c}।`);}
+  for(let i=0;i<16;i++){const R=rng(seedOf('range'+i));const a=[];while(a.length<6){const v=3+Math.floor(R()*90);if(!a.includes(v))a.push(v);}
+    const mx=Math.max(...a),mn=Math.min(...a),c=mx-mn;
+    add('range-'+a.join('-'),'test',`Find the range of the scores: ${a.join(', ')}`,`अंकों का परास (रेंज) ज्ञात कीजिए: ${a.join(', ')}`,c,pickDistractors(c,[mx,c+2,c-3,mx+mn]),`Range = highest − lowest = ${mx} − ${mn} = ${c}.`,`परास = उच्चतम − न्यूनतम = ${mx} − ${mn} = ${c}।`);}
+  for(let i=0;i<14;i++){const R=rng(seedOf('mode'+i));const a=[];while(a.length<6){const v=2+Math.floor(R()*40);if(!a.includes(v))a.push(v);}
+    const md=a[Math.floor(R()*6)];a.push(md,md);const arr=shuffle(a,R);
+    add('mode-'+arr.join('-'),'test',`Find the mode of the scores: ${arr.join(', ')}`,`अंकों का बहुलक ज्ञात कीजिए: ${arr.join(', ')}`,md,pickDistractors(md,a.filter(x=>x!==md).slice(0,4)),`${md} occurs most often (3 times), so mode = ${md}.`,`${md} सबसे अधिक बार (3 बार) आता है, अतः बहुलक = ${md}।`);}
+  return out;
+}
+function buildLocalBank(){
+  const out=[];
+  TABLES.forEach(t=>out.push(...buildTable(t)));
+  STANDALONE.forEach(s=>{const [d,qEn,qHi,opts,eEn,eHi]=s;const id='s:'+hashStr(qEn);
+    out.push(mkQ(id,d,qEn,qHi,opts[0],opts.slice(1),`Correct answer: ${opts[0][0]}.`+(eEn?' '+eEn:''),`सही उत्तर: ${opts[0][1]}।`+(eHi?' '+eHi:''),'s|'+qEn,false));});
+  out.push(...computedQs());
+  const seen=new Set();return out.filter(q=>{if(seen.has(q.id))return false;seen.add(q.id);return true;});
+}
+const LOCAL_BANK = buildLocalBank();
+const LOCAL_MAP = new Map(LOCAL_BANK.map(q=>[q.id,q]));
+function allQs(){return LOCAL_BANK.concat(Object.values(getGBank()));}
+function qById(id){return LOCAL_MAP.get(id)||getGBank()[id]||null;}
+
+/* =====================================================================
+   STRICT DEDUPLICATION (IDs + normalized concepts)
+   ===================================================================== */
+const STOP=new Set('a an the of in on at to for is are was were be by with which what who whom whose how many much does do did from as and or its it this that these those following among called known name named also into find given used use per one two all any each about following: approx approximately standard official mainly main primary normal adult human body'.split(' '));
+function tokens(t){
+  return [...new Set(String(t).toLowerCase().replace(/[^a-z0-9.\s]/g,' ').split(/\s+/).map(w=>w.replace(/\.+$/,'')).filter(w=>w&&!STOP.has(w)).map(w=>w.length>3&&w.endsWith('s')?w.slice(0,-1):w))].sort();
+}
+const normAns=q=>String(q.opts[q.ans]?.en||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function conceptsOf(q){
+  if(!q._cc){const body=normAns(q)+'::'+tokens(q.qEn).join(' ');q._cc=[(q.src==='google'?'gk:':'sk:')+body];if(q.ck)q._cc.push('ck:'+q.ck);}
+  return q._cc;
+}
+function jaccard(a,b){let i=0;a.forEach(x=>{if(b.has(x))i++;});const u=a.size+b.size-i;return u?i/u:0;}
+function makeConceptIndex(list){
+  const ck=new Set(),exact=new Set(),byAnsAll=new Map(),byAnsG=new Map();
+  const push=(m,k,v)=>{if(!m.has(k))m.set(k,[]);m.get(k).push(v);};
+  const I={
+    add(c){
+      if(c.startsWith('ck:')){ck.add(c);return;}
+      const body=c.slice(3);exact.add(body);
+      const [a,t]=body.split('::');const set=new Set((t||'').split(' ').filter(Boolean));
+      push(byAnsAll,a,set);if(c.startsWith('gk:'))push(byAnsG,a,set);
+    },
+    addQ(q){conceptsOf(q).forEach(c=>I.add(c));},
+    isDup(q){
+      const cs=conceptsOf(q);
+      for(const c of cs){if(c.startsWith('ck:')&&ck.has(c))return true;}
+      const body=cs[0].slice(3);if(exact.has(body))return true;
+      const [a,t]=body.split('::');const ts=new Set((t||'').split(' ').filter(Boolean));
+      const lists=q.src==='google'?byAnsAll.get(a):byAnsG.get(a);
+      if(lists)for(const s of lists){if(jaccard(ts,s)>=0.6)return true;}
+      return false;
+    }
+  };
+  list.forEach(c=>I.add(c));
+  return I;
+}
+function freshPool(email){
+  const dd=getDedup(email);const seen=new Set(dd.globalSeenIds);const idx=makeConceptIndex(dd.globalSeenConcepts);
+  return allQs().filter(q=>!seen.has(q.id)&&!idx.isDup(q));
+}
+function quotas(w,target){
+  const tot=Object.values(w).reduce((a,c)=>a+c,0);const ent=Object.entries(w).map(([d,v])=>{const x=v/tot*target;return {d,f:Math.floor(x),r:x-Math.floor(x)};});
+  let left=target-ent.reduce((a,e)=>a+e.f,0);ent.sort((a,b)=>b.r-a.r).forEach(e=>{if(left>0){e.f++;left--;}});
+  const o={};ent.forEach(e=>o[e.d]=e.f);return o;
+}
+function selectQuestions(email,bid,target=100){
+  const b=batchById(bid);const dd=getDedup(email);
+  const seen=new Set(dd.globalSeenIds);const idx=makeConceptIndex(dd.globalSeenConcepts);
+  const R=rng((Date.now()^seedOf(email+bid))>>>0);
+  const pool=shuffle(allQs().filter(q=>!seen.has(q.id)&&!idx.isDup(q)),R);
+  const byD={};Object.keys(DOMAINS).forEach(d=>byD[d]={g:[],n:[],c:[]});
+  pool.forEach(q=>{const k=q.src==='google'?'g':(q.calc?'c':'n');(byD[q.d]||byD.hist)[k].push(q);});
+  const picked=[];const ids=new Set();
+  const take=q=>{if(ids.has(q.id)||idx.isDup(q))return false;picked.push(q);ids.add(q.id);idx.addQ(q);return true;};
+  const Q=quotas(b.w,target);
+  for(const [d,qt] of Object.entries(Q)){
+    let quota=qt;let calcQ=Math.round(qt*0.25);const L=byD[d];
+    for(const q of L.g){if(quota<=0)break;if(take(q))quota--;}
+    for(const q of L.c){if(quota<=0||calcQ<=0)break;if(take(q)){quota--;calcQ--;}}
+    for(const q of L.n){if(quota<=0)break;if(take(q))quota--;}
+    for(const q of L.c){if(quota<=0)break;if(take(q))quota--;}
+  }
+  if(picked.length<target){
+    const rest=pool.slice().sort((x,y)=>(x.src==='google'?0:1)-(y.src==='google'?0:1)||(x.calc?1:0)-(y.calc?1:0));
+    for(const q of rest){if(picked.length>=target)break;take(q);}
+  }
+  return shuffle(picked,R);
+}
+function markSeen(email,bid,qs){
+  const dd=getDedup(email);
+  const ids=new Set(dd.globalSeenIds);const cs=new Set(dd.globalSeenConcepts);
+  qs.forEach(q=>{ids.add(q.id);conceptsOf(q).forEach(c=>cs.add(c));});
+  dd.globalSeenIds=[...ids];dd.globalSeenConcepts=[...cs];
+  dd.seenIdsByExam[bid]=[...new Set([...(dd.seenIdsByExam[bid]||[]),...qs.map(q=>q.id)])];
+  setDedup(email,dd);
+}
+
+/* =====================================================================
+   GOOGLE SEARCH GROUNDING (Gemini API + google_search tool)
+   ===================================================================== */
+async function fetchFromGoogle(bid,count,email){
+  const cfg=getAdmin();
+  if(!cfg.geminiKey) throw new Error('NO_KEY');
+  if(typeof navigator!=='undefined'&&navigator.onLine===false) throw new Error('OFFLINE');
+  const b=batchById(bid)||BATCHES[0];
+  const topDomains=Object.entries(b.w).sort((x,y)=>y[1]-x[1]).map(([d])=>`${d} (${DOMAINS[d][0]})`).join(', ');
+  let avoid=[];
+  if(email){const dd=getDedup(email);avoid=dd.globalSeenIds.slice(-40).map(qById).filter(Boolean).map(q=>q.qEn.slice(0,90));}
+  const prompt=`You are an expert question setter for the "${b.en}" teacher recruitment exam (India).
+Use Google Search to ground every fact in the official syllabus and reliable sources (government, federation, textbook, Olympic/WADA sites). Prefer recent, exam-relevant facts.
+Create exactly ${count} NEW, distinct, factually verified multiple-choice questions on Physical Education. Cover these syllabus domains (keys in brackets must be used): ${topDomains}.
+Every question, option and explanation must be bilingual: English and Hindi (Devanagari).
+Each question must test a DIFFERENT concept; do not reword the same fact twice.
+Do NOT repeat or rephrase any of these already-used questions:
+${avoid.map(a=>'- '+a).join('\n')||'- (none)'}
+Return ONLY a JSON array (no markdown, no commentary). Each element:
+{"domain":"hist|anat|kine|train|psy|test|health|admin|rules","q_en":"...","q_hi":"...","options":[{"en":"...","hi":"..."},{"en":"...","hi":"..."},{"en":"...","hi":"..."},{"en":"...","hi":"..."}],"answer":0,"exp_en":"...","exp_hi":"..."}
+"answer" is the 0-based index of the single correct option.`;
+  const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),60000);
+  let res;
+  try{
+    res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model||'gemini-2.5-flash')}:generateContent`,{
+      method:'POST',signal:ctrl.signal,
+      headers:{'Content-Type':'application/json','x-goog-api-key':cfg.geminiKey},
+      body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],tools:[{google_search:{}}],generationConfig:{temperature:0.8}})
+    });
+  }catch(e){clearTimeout(timer);throw new Error(e.name==='AbortError'?'TIMEOUT':'NETWORK');}
+  clearTimeout(timer);
+  if(res.status===429) throw new Error('RATE_LIMIT');
+  if(!res.ok){let m='';try{m=(await res.json()).error?.message||'';}catch(e){}throw new Error('API_'+res.status+(m?': '+m:''));}
+  const data=await res.json();
+  const cand=data.candidates?.[0];
+  const text=(cand?.content?.parts||[]).map(p=>p.text||'').join('');
+  const sources=[...new Set((cand?.groundingMetadata?.groundingChunks||[]).map(c=>c.web&&{uri:c.web.uri,title:c.web.title||c.web.uri}).filter(Boolean).map(JSON.stringify))].map(JSON.parse).slice(0,6);
+  const s=text.indexOf('['),e=text.lastIndexOf(']');
+  if(s<0||e<=s) throw new Error('PARSE');
+  let arr;try{arr=JSON.parse(text.slice(s,e+1));}catch(err){throw new Error('PARSE');}
+  if(!Array.isArray(arr)) throw new Error('PARSE');
+  const bank=getGBank();
+  const idx=makeConceptIndex([]);
+  LOCAL_BANK.forEach(q=>idx.addQ(q));Object.values(bank).forEach(q=>idx.addQ(q));
+  const added=[];
+  for(const it of arr){
+    try{
+      const str=v=>typeof v==='string'&&v.trim().length>0&&v.length<600;
+      if(!str(it.q_en)||!str(it.q_hi)||!Array.isArray(it.options)||it.options.length!==4) continue;
+      if(!it.options.every(o=>o&&str(o.en)&&str(o.hi))) continue;
+      const ans=Number(it.answer);if(!Number.isInteger(ans)||ans<0||ans>3) continue;
+      if(new Set(it.options.map(o=>o.en.trim().toLowerCase())).size!==4) continue;
+      const d=DOMAINS[it.domain]?it.domain:'hist';
+      const q={id:'g:'+hashStr(tokens(it.q_en).join(' ')+'|'+it.options[ans].en.toLowerCase()),d,qEn:it.q_en.trim(),qHi:it.q_hi.trim(),
+        opts:it.options.map(o=>({en:o.en.trim(),hi:o.hi.trim()})),ans,expEn:str(it.exp_en)?it.exp_en.trim():'',expHi:str(it.exp_hi)?it.exp_hi.trim():'',
+        ck:null,calc:false,src:'google',sources,batch:b.id,fetchedAt:Date.now()};
+      if(bank[q.id]||idx.isDup(q)) continue;
+      idx.addQ(q);bank[q.id]=q;added.push(q);
+    }catch(err){}
+  }
+  setGBank(bank);
+  return added;
+}
+function googleErrMsg(e){
+  const m=String(e&&e.message||e);
+  if(m==='NO_KEY') return 'Google Search API key not configured by admin — using the offline syllabus engine (still 100% non-repeating). / गूगल API कुंजी सेट नहीं है — ऑफ़लाइन सिलेबस इंजन का उपयोग (फिर भी शून्य पुनरावृत्ति)।';
+  if(m==='OFFLINE') return 'You are offline — using the offline syllabus engine. / आप ऑफ़लाइन हैं — ऑफ़लाइन सिलेबस इंजन का उपयोग।';
+  if(m==='RATE_LIMIT') return 'Google API rate limit reached — fell back to the syllabus engine. / गूगल API सीमा पूरी — सिलेबस इंजन का उपयोग।';
+  if(m==='TIMEOUT') return 'Google request timed out — fell back to the syllabus engine. / अनुरोध का समय समाप्त — सिलेबस इंजन का उपयोग।';
+  if(m==='PARSE') return 'Google response could not be read — fell back to the syllabus engine. / उत्तर पढ़ा नहीं जा सका — सिलेबस इंजन का उपयोग।';
+  return 'Google fetch failed ('+m.slice(0,120)+') — fell back to the syllabus engine.';
+}
+
+/* =====================================================================
+   APP STATE
+   ===================================================================== */
+const S={view:'login',examId:null,lang:'both',adminTab:'coupons',timer:null,fetching:false,resultId:null,attFilter:{batch:'',q:''}};
+const isAdmin=()=>sessionStorage.getItem('pe_admin_ok')==='1';
+function curUser(){const e=LS.get(K.session,null);if(!e)return null;return getStudents()[e]||null;}
+function seedDefaults(){
+  if(!localStorage.getItem(K.coupons)) setCoupons([{code:'ADITYA100',scope:'any',maxUses:100,used:0,enabled:true,note:'Starter coupon — any one mock per redemption',created:Date.now()}]);
+  if(!localStorage.getItem(K.admin)) setAdmin(getAdmin());
+}
+
+/* =====================================================================
+   HEADER
+   ===================================================================== */
+function renderHeader(){
+  const u=curUser();
+  $('#hdr').innerHTML=`<div class="max-w-6xl mx-auto px-3 sm:px-4 py-3 flex items-center gap-3">
+    <div class="w-11 h-11 rounded-xl bg-white/15 grid place-items-center font-extrabold text-lg ring-2 ring-white/30">PE</div>
+    <div class="flex-1 min-w-0">
+      <div class="font-extrabold tracking-wide text-sm sm:text-lg leading-tight">PHYSICAL EDUCATION BY ADITYA SIR</div>
+      <div class="hi text-[11px] sm:text-xs text-blue-100">द्विभाषी शारीरिक शिक्षा मॉक टेस्ट पोर्टल · Bilingual PE Mock Test Portal</div>
+    </div>
+    <div class="flex items-center gap-2 text-sm">
+      ${u&&S.view!=='admin'&&S.view!=='adminLogin'?`<span class="hidden md:inline text-blue-100">👤 ${esc(u.name)}</span>
+        ${S.view!=='portal'?`<button onclick="App.go('portal')" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25">Portal</button>`:''}
+        <button onclick="App.logout()" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25">Logout</button>`:''}
+      ${S.view==='admin'?`<button onclick="App.adminLogout()" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25">Exit Admin</button>`:
+        `<button onclick="App.go('${isAdmin()?'admin':'adminLogin'}')" class="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-900 font-semibold hover:bg-amber-300">🛡 Admin</button>`}
+    </div></div>`;
+}
+
+/* =====================================================================
+   VIEWS
+   ===================================================================== */
+function render(){
+  if(S.timer){clearInterval(S.timer);S.timer=null;}
+  renderHeader();
+  const app=$('#app');
+  const v=S.view;
+  if(v==='login') app.innerHTML=viewLogin();
+  else if(v==='portal') app.innerHTML=viewPortal();
+  else if(v==='exam') {app.innerHTML=viewExam();startTimer();}
+  else if(v==='result') app.innerHTML=viewResult();
+  else if(v==='adminLogin') app.innerHTML=viewAdminLogin();
+  else if(v==='admin') app.innerHTML=viewAdmin();
+  window.scrollTo({top:0,behavior:'instant'in window?'instant':'auto'});
+}
+
+/* ---------- LOGIN ---------- */
+function viewLogin(){
+  return `<div class="grid md:grid-cols-2 gap-6 items-stretch fade-in">
+   <div class="rounded-3xl bg-gradient-to-br from-blue-700 to-indigo-800 text-white p-7 shadow-lg">
+     <div class="text-xs uppercase tracking-widest text-blue-200 mb-2">Welcome · स्वागत है</div>
+     <h1 class="text-2xl sm:text-3xl font-extrabold leading-tight">100-Question Bilingual Mock Tests</h1>
+     <p class="hi mt-1 text-blue-100">100 प्रश्नों के द्विभाषी मॉक टेस्ट</p>
+     <ul class="mt-5 space-y-2 text-sm">
+       <li>✅ Zero question repetition across all exams & attempts<br><span class="hi text-blue-200">सभी परीक्षाओं व प्रयासों में शून्य प्रश्न पुनरावृत्ति</span></li>
+       <li>🔎 Fresh Google-Search-grounded questions<br><span class="hi text-blue-200">गूगल सर्च आधारित नए प्रश्न</span></li>
+       <li>📘 7 exam batches · English + हिंदी</li>
+       <li>⚡ Instant right/wrong feedback with explanations<br><span class="hi text-blue-200">व्याख्या सहित तुरंत सही/गलत</span></li>
+     </ul>
+     <div class="mt-6 flex flex-wrap gap-2 text-[11px]">${BATCHES.map(b=>`<span class="px-2 py-1 rounded-full bg-white/15">${esc(b.en.replace(' Physical Education',''))}</span>`).join('')}</div>
+   </div>
+   <div class="rounded-3xl bg-white p-7 shadow-lg border">
+     <h2 class="text-xl font-bold">Student Login</h2><p class="hi text-sm text-slate-500 mb-5">छात्र लॉगिन</p>
+     <form onsubmit="event.preventDefault();App.login()" class="space-y-4">
+       <label class="block"><span class="text-sm font-medium">Full Name / पूरा नाम</span>
+         <input id="lgName" class="mt-1 w-full border rounded-xl px-3 py-2.5" placeholder="e.g. Rahul Sharma" autocomplete="name"></label>
+       <label class="block"><span class="text-sm font-medium">Email ID / ईमेल आईडी</span>
+         <input id="lgEmail" type="email" class="mt-1 w-full border rounded-xl px-3 py-2.5" placeholder="you@example.com" autocomplete="email"></label>
+       <label class="block"><span class="text-sm font-medium">Phone Number / फ़ोन नंबर</span>
+         <input id="lgPhone" type="tel" class="mt-1 w-full border rounded-xl px-3 py-2.5" placeholder="10-digit mobile" autocomplete="tel"></label>
+       <button class="w-full py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-semibold">Login / लॉगिन करें →</button>
+     </form>
+     <p class="text-xs text-slate-500 mt-4">Returning students: log in with the same email to continue your history and fresh-question tracking.<br><span class="hi">पुराने छात्र: इतिहास जारी रखने के लिए उसी ईमेल से लॉगिन करें।</span></p>
+   </div></div>`;
+}
+
+/* ---------- PORTAL ---------- */
+function viewPortal(){
+  const u=curUser();if(!u){S.view='login';return viewLogin();}
+  const atts=getAttempts().filter(a=>a.email===u.email).sort((a,b)=>b.startedAt-a.startedAt);
+  const dd=getDedup(u.email);const fresh=freshPool(u.email).length;
+  const gCount=Object.keys(getGBank()).length;const cfg=getAdmin();
+  const card=b=>{
+    const un=u.unlocked.includes(b.id);
+    const active=atts.find(a=>a.batch===b.id&&a.status==='active');
+    const done=atts.filter(a=>a.batch===b.id&&a.status==='submitted').length;
+    const top=Object.entries(b.w).sort((x,y)=>y[1]-x[1]).slice(0,3).map(([d])=>DOMAINS[d][0]).join(' · ');
+    return `<div class="rounded-2xl bg-white border shadow-sm overflow-hidden flex flex-col">
+      <div class="bg-gradient-to-r ${b.g} text-white px-4 py-3 flex items-start justify-between gap-2">
+        <div><div class="font-bold leading-tight">${esc(b.en)}</div><div class="hi text-xs opacity-90">${esc(b.hi)}</div></div>
+        <span class="shrink-0 text-[11px] font-semibold px-2 py-1 rounded-full ${un?'bg-white text-emerald-700':'bg-black/25'}">${un?'🔓 Unlocked':'🔒 Locked'}</span>
+      </div>
+      <div class="p-4 flex-1 flex flex-col gap-3">
+        <div class="text-xs text-slate-500">Focus: ${esc(top)}</div>
+        <div class="text-xs text-slate-600">Attempts done: <b>${done}</b> · Seen in this batch: <b>${(dd.seenIdsByExam[b.id]||[]).length}</b></div>
+        ${un?`<button onclick="App.startMock('${b.id}')" class="mt-auto w-full py-2.5 rounded-xl ${active?'bg-amber-500 hover:bg-amber-600':'bg-blue-700 hover:bg-blue-800'} text-white font-semibold">
+              ${active?'▶ Resume Mock / जारी रखें':'▶ Start 100-Q Mock / मॉक शुरू करें'}</button>`:
+            `<div class="mt-auto flex gap-2"><input id="cp-${b.id}" class="flex-1 min-w-0 border rounded-xl px-3 py-2 text-sm uppercase" placeholder="Coupon code / कूपन">
+             <button onclick="App.redeem('${b.id}')" class="px-3 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold">Unlock</button></div>
+             <div class="text-[11px] text-slate-400">A coupon unlocks only this mock. / कूपन केवल यही मॉक खोलेगा।</div>`}
+      </div></div>`;
+  };
+  return `<div class="fade-in space-y-6">
+    <div class="rounded-2xl bg-white border p-5 shadow-sm flex flex-col md:flex-row md:items-center gap-4">
+      <div class="flex-1"><div class="text-lg font-bold">Namaste, ${esc(u.name)} 👋</div>
+        <div class="text-sm text-slate-500">${esc(u.email)} · ${esc(u.phone)}</div></div>
+      <div class="grid grid-cols-3 gap-3 text-center">
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2"><div class="text-xl font-extrabold text-emerald-700">${fresh}</div><div class="text-[11px] text-emerald-800 leading-tight">Fresh Qs left<br><span class="hi">नए प्रश्न शेष</span></div></div>
+        <div class="rounded-xl bg-slate-50 border px-3 py-2"><div class="text-xl font-extrabold">${dd.globalSeenIds.length}</div><div class="text-[11px] text-slate-600 leading-tight">Seen · never repeat<br><span class="hi">देखे गए · दोहराव नहीं</span></div></div>
+        <div class="rounded-xl bg-blue-50 border border-blue-200 px-3 py-2"><div class="text-xl font-extrabold text-blue-700">${gCount}</div><div class="text-[11px] text-blue-800 leading-tight">Google-sourced<br><span class="hi">गूगल स्रोत</span></div></div>
+      </div>
+    </div>
+    <div class="rounded-2xl border border-blue-200 bg-blue-50 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+      <div class="flex-1 text-sm"><b>🔎 Fetch Fresh Questions from Google</b> <span class="hi text-slate-600">· गूगल से नए प्रश्न लाएँ</span><br>
+        <span class="text-xs text-slate-600">${cfg.geminiKey?`Search grounding is ON${cfg.autoFetch?' · auto-fetch runs on every new attempt':''}.`:'Search grounding not configured by admin — the offline syllabus engine is used (still strictly non-repeating).'}</span></div>
+      <select id="gfBatch" class="border rounded-xl px-3 py-2 text-sm bg-white">${BATCHES.map(b=>`<option value="${b.id}">${esc(b.en)}</option>`).join('')}</select>
+      <button onclick="App.fetchGoogle()" class="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold" ${S.fetching?'disabled':''}>${S.fetching?'Fetching…':'Fetch Fresh Questions'}</button>
+    </div>
+    <div><h2 class="text-lg font-bold mb-3">Exam Batches <span class="hi text-slate-500 font-normal text-base">· परीक्षा बैच</span></h2>
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">${BATCHES.map(card).join('')}</div></div>
+    <div class="rounded-2xl bg-white border shadow-sm p-5">
+      <h2 class="text-lg font-bold mb-3">Attempt History <span class="hi text-slate-500 font-normal text-base">· प्रयास इतिहास</span></h2>
+      ${atts.length?`<div class="scroll-x"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-3">Date</th><th class="pr-3">Batch</th><th class="pr-3">Score</th><th class="pr-3">Accuracy</th><th class="pr-3">Status</th><th></th></tr></thead><tbody>
+      ${atts.map(a=>{const st=attemptStats(a);return `<tr class="border-b last:border-0"><td class="py-2 pr-3 whitespace-nowrap">${fmtDate(a.startedAt)}</td><td class="pr-3">${esc(batchById(a.batch)?.en||a.batch)}</td>
+        <td class="pr-3 font-semibold">${st.correct}/${st.total}</td><td class="pr-3">${st.acc}%</td>
+        <td class="pr-3">${a.status==='active'?'<span class="text-amber-600 font-semibold">In progress</span>':'<span class="text-emerald-700 font-semibold">Submitted</span>'}</td>
+        <td class="text-right">${a.status==='active'?`<button onclick="App.openExam('${a.id}')" class="text-blue-700 font-semibold">Resume</button>`:`<button onclick="App.openResult('${a.id}')" class="text-blue-700 font-semibold">Review</button>`}</td></tr>`;}).join('')}
+      </tbody></table></div>`:'<p class="text-sm text-slate-500">No attempts yet. Unlock a mock with a coupon to begin. <span class="hi">अभी कोई प्रयास नहीं।</span></p>'}
+    </div></div>`;
+}
+function attemptStats(a){
+  const total=a.qids.length;let correct=0,wrong=0;
+  Object.entries(a.answers||{}).forEach(([i,o])=>{const q=qById(a.qids[i]);if(!q)return;if(o===q.ans)correct++;else wrong++;});
+  const att=correct+wrong;
+  return {total,correct,wrong,unattempted:total-att,attempted:att,acc:att?Math.round(correct/att*100):0,pct:total?Math.round(correct/total*100):0};
+}
+
+/* ---------- EXAM ---------- */
+function bi(en,hi,big=false){
+  if(S.lang==='en') return `<span class="block">${esc(en)}</span>`;
+  if(S.lang==='hi') return `<span class="block hi">${esc(hi)}</span>`;
+  if(String(en).trim()===String(hi).trim()) return `<span class="block">${esc(en)}</span>`;
+  return `<span class="block">${esc(en)}</span><span class="block hi ${big?'mt-1':''} text-slate-600">${esc(hi)}</span>`;
+}
+function viewExam(){
+  const a=getAttempts().find(x=>x.id===S.examId);
+  if(!a){S.view='portal';return viewPortal();}
+  const b=batchById(a.batch);const i=a.cur||0;const q=qById(a.qids[i]);
+  const chosen=a.answers?.[i];const answered=chosen!==undefined;
+  const st=attemptStats(a);const L='ABCD';
+  const optHtml=q?q.opts.map((o,k)=>{
+    let cls='border-slate-200 hover:border-blue-400 hover:bg-blue-50';
+    if(answered){cls='border-slate-200 opacity-80';if(k===q.ans)cls='border-emerald-500 bg-emerald-50 ring-1 ring-emerald-400';else if(k===chosen)cls='border-rose-500 bg-rose-50 ring-1 ring-rose-400';}
+    return `<button ${answered?'disabled':''} onclick="App.answer(${k})" class="w-full text-left border-2 rounded-xl px-3 py-3 flex gap-3 items-start transition ${cls}">
+      <span class="shrink-0 w-7 h-7 rounded-full grid place-items-center text-xs font-bold ${answered&&k===q.ans?'bg-emerald-600 text-white':answered&&k===chosen?'bg-rose-600 text-white':'bg-slate-100'}">${L[k]}</span>
+      <span class="text-sm">${bi(o.en,o.hi)}</span></button>`;}).join(''):'<p class="text-rose-600">Question data unavailable.</p>';
+  const fb=answered&&q?`<div class="mt-4 rounded-xl p-4 ${chosen===q.ans?'bg-emerald-50 border border-emerald-200':'bg-rose-50 border border-rose-200'} fade-in">
+      <div class="font-bold ${chosen===q.ans?'text-emerald-700':'text-rose-700'}">${chosen===q.ans?'✅ Correct! / सही उत्तर!':'❌ Wrong! / गलत उत्तर!'}</div>
+      <div class="text-sm mt-1"><b>Answer Key / उत्तर कुंजी:</b> (${L[q.ans]}) ${esc(q.opts[q.ans].en)} <span class="hi">/ ${esc(q.opts[q.ans].hi)}</span></div>
+      ${q.expEn||q.expHi?`<div class="text-sm mt-2"><b>Explanation / व्याख्या:</b>${bi(q.expEn,q.expHi)}</div>`:''}
+      ${q.src==='google'&&q.sources?.length?`<div class="text-xs mt-2 text-slate-500">Sources: ${q.sources.map(s=>`<a class="underline text-blue-700" target="_blank" rel="noopener noreferrer" href="${esc(/^https?:\/\//.test(s.uri)?s.uri:'#')}">${esc(s.title).slice(0,40)}</a>`).join(' · ')}</div>`:''}
+    </div>`:'';
+  const pal=a.qids.map((id,k)=>{const o=a.answers?.[k];let c='bg-slate-100 text-slate-600';if(o!==undefined){const qq=qById(id);c=qq&&o===qq.ans?'bg-emerald-500 text-white':'bg-rose-500 text-white';}
+    return `<button onclick="App.goto(${k})" class="pal-btn ${c} ${k===i?'ring-2 ring-blue-600 ring-offset-1':''}">${k+1}</button>`;}).join('');
+  const dom=q?DOMAINS[q.d]:['',''];
+  return `<div class="fade-in">
+   <div class="rounded-2xl bg-white border shadow-sm p-3 sm:p-4 mb-4 flex flex-wrap items-center gap-2">
+     <div class="flex-1 min-w-[180px]"><div class="font-bold">${esc(b.en)}</div><div class="hi text-xs text-slate-500">${esc(b.hi)}</div></div>
+     <span class="text-[11px] px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 font-semibold">🟢 ${a.qids.length}/${a.qids.length} fresh · 0 repeats</span>
+     <span class="text-[11px] px-2 py-1 rounded-full bg-blue-100 text-blue-800 font-semibold">🔎 ${a.counts?.google||0} Google</span>
+     <span class="text-[11px] px-2 py-1 rounded-full bg-violet-100 text-violet-800 font-semibold">📘 ${a.counts?.engine||0} syllabus engine</span>
+     <span class="text-sm font-mono px-2 py-1 rounded-lg bg-slate-900 text-white">⏱ <span id="timer">${fmtDur(Date.now()-a.startedAt)}</span></span>
+     <select onchange="App.setLang(this.value)" class="border rounded-lg px-2 py-1 text-sm">
+       <option value="both" ${S.lang==='both'?'selected':''}>English + हिंदी</option><option value="en" ${S.lang==='en'?'selected':''}>English</option><option value="hi" ${S.lang==='hi'?'selected':''}>हिंदी</option></select>
+   </div>
+   <div class="grid lg:grid-cols-[1fr_300px] gap-4">
+    <div class="rounded-2xl bg-white border shadow-sm p-4 sm:p-6">
+      <div class="flex items-center justify-between mb-3 text-xs text-slate-500">
+        <span class="font-semibold text-slate-700">Question ${i+1} of ${a.qids.length}</span>
+        <span>${esc(dom[0])} · <span class="hi">${esc(dom[1])}</span>${q&&q.src==='google'?' · <span class="text-blue-700 font-semibold">Google-grounded</span>':''}</span>
+      </div>
+      <div class="text-base sm:text-lg font-semibold mb-4">${q?bi(q.qEn,q.qHi,true):''}</div>
+      <div class="space-y-2.5">${optHtml}</div>
+      ${fb}
+      <div class="mt-5 flex justify-between gap-2">
+        <button onclick="App.goto(${i-1})" ${i===0?'disabled':''} class="px-4 py-2 rounded-xl border disabled:opacity-40">← Prev</button>
+        ${i<a.qids.length-1?`<button onclick="App.goto(${i+1})" class="px-4 py-2 rounded-xl bg-blue-700 text-white font-semibold">Next →</button>`:
+          `<button onclick="App.submitExam()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold">Submit Test ✓</button>`}
+      </div>
+      <p class="text-[11px] text-slate-400 mt-3">Shortcuts: A–D or 1–4 to answer · ← → to move</p>
+    </div>
+    <div class="rounded-2xl bg-white border shadow-sm p-4 h-fit lg:sticky lg:top-4">
+      <div class="font-bold mb-1">Question Palette <span class="hi font-normal text-slate-500 text-sm">· प्रश्न पैलेट</span></div>
+      <div class="grid grid-cols-3 gap-2 text-center text-xs my-3">
+        <div class="rounded-lg bg-emerald-50 py-1.5"><b class="text-emerald-700">${st.correct}</b><br>Right</div>
+        <div class="rounded-lg bg-rose-50 py-1.5"><b class="text-rose-700">${st.wrong}</b><br>Wrong</div>
+        <div class="rounded-lg bg-slate-50 py-1.5"><b>${st.unattempted}</b><br>Left</div></div>
+      <div class="grid grid-cols-10 gap-1">${pal}</div>
+      <button onclick="App.submitExam()" class="mt-4 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">Submit Test / जमा करें</button>
+      <button onclick="App.go('portal')" class="mt-2 w-full py-2 rounded-xl border text-sm">Save & Exit / सहेजें और बाहर</button>
+    </div>
+   </div></div>`;
+}
+function startTimer(){
+  const a=getAttempts().find(x=>x.id===S.examId);if(!a)return;
+  S.timer=setInterval(()=>{const el=$('#timer');if(el)el.textContent=fmtDur(Date.now()-a.startedAt);},1000);
+}
+
+/* ---------- RESULT ---------- */
+function viewResult(){
+  const a=getAttempts().find(x=>x.id===S.resultId);if(!a){S.view='portal';return viewPortal();}
+  const st=attemptStats(a);const b=batchById(a.batch);const L='ABCD';
+  const byD={};a.qids.forEach((id,k)=>{const q=qById(id);if(!q)return;const r=byD[q.d]||(byD[q.d]={t:0,c:0});r.t++;if(a.answers?.[k]===q.ans)r.c++;});
+  return `<div class="fade-in space-y-5">
+   <div class="rounded-2xl bg-gradient-to-r ${b.g} text-white p-6 shadow">
+     <div class="text-sm opacity-90">${esc(b.en)} · <span class="hi">${esc(b.hi)}</span></div>
+     <div class="text-3xl sm:text-4xl font-extrabold mt-1">${st.correct} / ${st.total}</div>
+     <div class="text-sm mt-1">Score ${st.pct}% · Accuracy ${st.acc}% · Time ${fmtDur((a.submittedAt||Date.now())-a.startedAt)}</div>
+     <div class="text-xs mt-2 opacity-90">🟢 ${st.total} fresh, non-repeating questions · 🔎 ${a.counts?.google||0} Google · 📘 ${a.counts?.engine||0} syllabus engine</div>
+   </div>
+   <div class="grid sm:grid-cols-4 gap-3">
+     ${[['Correct / सही',st.correct,'emerald'],['Wrong / गलत',st.wrong,'rose'],['Unattempted / अनुत्तरित',st.unattempted,'slate'],['Accuracy / शुद्धता',st.acc+'%','blue']].map(([l,v,c])=>`<div class="rounded-2xl bg-white border p-4"><div class="text-2xl font-extrabold text-${c}-700">${v}</div><div class="text-xs text-slate-500">${l}</div></div>`).join('')}
+   </div>
+   <div class="rounded-2xl bg-white border p-5"><h3 class="font-bold mb-3">Domain-wise Performance <span class="hi font-normal text-slate-500">· विषयवार प्रदर्शन</span></h3>
+     <div class="space-y-2">${Object.entries(byD).map(([d,r])=>{const p=Math.round(r.c/r.t*100);return `<div><div class="flex justify-between text-sm"><span>${esc(DOMAINS[d][0])} <span class="hi text-slate-500">· ${esc(DOMAINS[d][1])}</span></span><span class="font-semibold">${r.c}/${r.t}</span></div>
+       <div class="h-2 rounded-full bg-slate-100"><div class="h-2 rounded-full ${p>=60?'bg-emerald-500':p>=40?'bg-amber-500':'bg-rose-500'}" style="width:${p}%"></div></div></div>`;}).join('')}</div></div>
+   <div class="rounded-2xl bg-white border p-5">
+     <div class="flex items-center justify-between mb-3"><h3 class="font-bold">Answer Key & Explanations <span class="hi font-normal text-slate-500">· उत्तर कुंजी एवं व्याख्या</span></h3>
+       <select onchange="App.setLang(this.value)" class="border rounded-lg px-2 py-1 text-sm"><option value="both" ${S.lang==='both'?'selected':''}>English + हिंदी</option><option value="en" ${S.lang==='en'?'selected':''}>English</option><option value="hi" ${S.lang==='hi'?'selected':''}>हिंदी</option></select></div>
+     <div class="space-y-3">${a.qids.map((id,k)=>{const q=qById(id);if(!q)return '';const o=a.answers?.[k];const ok=o===q.ans;
+       return `<details class="border rounded-xl p-3 ${o===undefined?'':ok?'border-emerald-200':'border-rose-200'}"><summary class="cursor-pointer text-sm flex gap-2">
+         <span class="shrink-0 font-bold ${o===undefined?'text-slate-400':ok?'text-emerald-600':'text-rose-600'}">${o===undefined?'○':ok?'✓':'✗'} Q${k+1}.</span><span>${bi(q.qEn,q.qHi)}</span></summary>
+         <div class="mt-2 text-sm pl-6 space-y-1">${q.opts.map((op,j)=>`<div class="${j===q.ans?'text-emerald-700 font-semibold':j===o?'text-rose-600 line-through':''}">(${L[j]}) ${esc(op.en)} <span class="hi">/ ${esc(op.hi)}</span></div>`).join('')}
+         <div class="mt-2 text-slate-600"><b>Your answer:</b> ${o===undefined?'Not attempted / अनुत्तरित':'('+L[o]+')'} · <b>Correct:</b> (${L[q.ans]})</div>
+         ${q.expEn||q.expHi?`<div class="text-slate-600">${bi(q.expEn,q.expHi)}</div>`:''}</div></details>`;}).join('')}</div>
+   </div>
+   <div class="flex gap-2"><button onclick="App.go('portal')" class="px-5 py-2.5 rounded-xl bg-blue-700 text-white font-semibold">← Back to Portal</button>
+     <button onclick="window.print()" class="px-5 py-2.5 rounded-xl border">Print</button></div>
+  </div>`;
+}
+
+/* ---------- ADMIN ---------- */
+function viewAdminLogin(){
+  return `<div class="max-w-md mx-auto rounded-3xl bg-white border shadow-lg p-7 fade-in">
+    <div class="text-3xl mb-2">🛡</div><h2 class="text-xl font-bold">Admin Portal</h2><p class="hi text-sm text-slate-500 mb-5">एडमिन पोर्टल</p>
+    <form onsubmit="event.preventDefault();App.adminLogin()"><input id="admPass" type="password" class="w-full border rounded-xl px-3 py-2.5" placeholder="Admin passcode / पासकोड" autocomplete="current-password">
+    <button class="mt-4 w-full py-3 rounded-xl bg-slate-900 text-white font-semibold">Enter Admin Portal</button></form>
+    <button onclick="App.go(curUser()?'portal':'login')" class="mt-3 w-full text-sm text-slate-500">← Back</button></div>`;
+}
+function viewAdmin(){
+  if(!isAdmin()){S.view='adminLogin';return viewAdminLogin();}
+  const tabs=[['coupons','🎟 Coupons & Unlocks'],['students','👥 Students & Access'],['attempts','📊 Attempt Records'],['settings','🔐 Passcode & GitHub Pages']];
+  const body={coupons:adminCoupons,students:adminStudents,attempts:adminAttempts,settings:adminSettings}[S.adminTab]();
+  return `<div class="fade-in"><div class="flex flex-wrap gap-2 mb-4">${tabs.map(([k,l])=>`<button onclick="App.adminTab('${k}')" class="px-4 py-2 rounded-xl text-sm font-semibold ${S.adminTab===k?'bg-slate-900 text-white':'bg-white border'}">${l}</button>`).join('')}</div>${body}</div>`;
+}
+function adminCoupons(){
+  const cs=getCoupons();const log=getULog().slice().reverse().slice(0,200);
+  return `<div class="grid lg:grid-cols-[340px_1fr] gap-4">
+   <div class="rounded-2xl bg-white border p-5 h-fit"><h3 class="font-bold mb-3">Create Coupon</h3>
+     <div class="space-y-3 text-sm">
+      <div class="flex gap-2"><input id="cCode" class="flex-1 border rounded-xl px-3 py-2 uppercase" placeholder="CODE"><button onclick="App.genCode()" class="px-3 rounded-xl border">🎲</button></div>
+      <select id="cScope" class="w-full border rounded-xl px-3 py-2"><option value="any">Valid for ANY one mock (student chooses)</option>${BATCHES.map(b=>`<option value="${b.id}">Only: ${esc(b.en)}</option>`).join('')}</select>
+      <label class="block">Max redemptions (0 = unlimited)<input id="cMax" type="number" min="0" value="1" class="mt-1 w-full border rounded-xl px-3 py-2"></label>
+      <input id="cNote" class="w-full border rounded-xl px-3 py-2" placeholder="Note (optional)">
+      <button onclick="App.createCoupon()" class="w-full py-2.5 rounded-xl bg-blue-700 text-white font-semibold">Create Coupon</button>
+      <p class="text-xs text-slate-500">Each redemption unlocks only the single mock the student selects.</p></div></div>
+   <div class="space-y-4">
+    <div class="rounded-2xl bg-white border p-5"><h3 class="font-bold mb-3">Coupons (${cs.length})</h3><div class="scroll-x"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-2">Code</th><th class="pr-2">Scope</th><th class="pr-2">Used</th><th class="pr-2">Status</th><th class="pr-2">Note</th><th></th></tr></thead><tbody>
+     ${cs.map((c,i)=>`<tr class="border-b last:border-0"><td class="py-2 pr-2 font-mono font-semibold">${esc(c.code)}</td><td class="pr-2">${c.scope==='any'?'Any one mock':esc(batchById(c.scope)?.en||c.scope)}</td>
+      <td class="pr-2">${c.used}/${c.maxUses||'∞'}</td><td class="pr-2">${c.enabled?'<span class="text-emerald-700 font-semibold">Enabled</span>':'<span class="text-slate-400">Disabled</span>'}</td><td class="pr-2 text-xs text-slate-500">${esc(c.note||'')}</td>
+      <td class="text-right whitespace-nowrap"><button onclick="App.toggleCoupon(${i})" class="text-blue-700 font-semibold mr-2">${c.enabled?'Disable':'Enable'}</button><button onclick="App.deleteCoupon(${i})" class="text-rose-600 font-semibold">Delete</button></td></tr>`).join('')||'<tr><td colspan="6" class="py-3 text-slate-500">No coupons.</td></tr>'}
+    </tbody></table></div></div>
+    <div class="rounded-2xl bg-white border p-5"><h3 class="font-bold mb-3">Unlock Logs</h3><div class="scroll-x max-h-96 overflow-y-auto"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-2">Time</th><th class="pr-2">Student</th><th class="pr-2">Mock</th><th class="pr-2">Action</th><th>Code</th></tr></thead><tbody>
+     ${log.map(l=>`<tr class="border-b last:border-0"><td class="py-2 pr-2 whitespace-nowrap">${fmtDate(l.t)}</td><td class="pr-2">${esc(l.name)}<div class="text-xs text-slate-500">${esc(l.email)}</div></td><td class="pr-2">${esc(batchById(l.batch)?.en||l.batch)}</td><td class="pr-2">${esc(l.action)}</td><td class="font-mono">${esc(l.code||'—')}</td></tr>`).join('')||'<tr><td colspan="5" class="py-3 text-slate-500">No unlocks yet.</td></tr>'}
+    </tbody></table></div></div></div></div>`;
+}
+function adminStudents(){
+  const st=Object.values(getStudents()).sort((a,b)=>b.created-a.created);const atts=getAttempts();
+  return `<div class="rounded-2xl bg-white border p-5"><h3 class="font-bold mb-1">Registered Students (${st.length})</h3>
+   <p class="text-xs text-slate-500 mb-3">Click a batch chip to grant 🔓 / revoke 🔒 access for that mock only.</p>
+   <div class="space-y-3">${st.map(s=>{const dd=getDedup(s.email);const n=atts.filter(a=>a.email===s.email).length;
+     return `<div class="border rounded-xl p-3"><div class="flex flex-wrap items-start gap-2 justify-between">
+       <div><div class="font-semibold">${esc(s.name)}</div><div class="text-xs text-slate-500">${esc(s.email)} · ${esc(s.phone)} · Registered ${fmtDate(s.created)} · Last login ${fmtDate(s.lastLogin)}</div>
+       <div class="text-xs text-slate-600 mt-1">Attempts: <b>${n}</b> · Unique questions seen: <b>${dd.globalSeenIds.length}</b></div></div>
+       <button onclick="App.deleteStudent('${esc(s.email)}')" class="text-rose-600 text-sm font-semibold">Delete</button></div>
+       <div class="flex flex-wrap gap-1.5 mt-2">${BATCHES.map(b=>{const on=s.unlocked.includes(b.id);return `<button onclick="App.toggleAccess('${esc(s.email)}','${b.id}')" class="text-xs px-2.5 py-1 rounded-full border ${on?'bg-emerald-600 text-white border-emerald-600':'bg-white text-slate-600'}">${on?'🔓':'🔒'} ${esc(b.en.replace(' Physical Education',''))}</button>`;}).join('')}</div></div>`;}).join('')||'<p class="text-sm text-slate-500">No students registered on this device yet.</p>'}</div></div>`;
+}
+function adminAttempts(){
+  const f=S.attFilter;let atts=getAttempts().slice().sort((a,b)=>b.startedAt-a.startedAt);
+  if(f.batch) atts=atts.filter(a=>a.batch===f.batch);
+  if(f.q){const q=f.q.toLowerCase();atts=atts.filter(a=>(a.name||'').toLowerCase().includes(q)||a.email.includes(q));}
+  return `<div class="rounded-2xl bg-white border p-5"><div class="flex flex-wrap gap-2 items-center mb-3"><h3 class="font-bold flex-1">Attempt Records (${atts.length})</h3>
+   <input id="afQ" value="${esc(f.q)}" oninput="App.attFilter()" class="border rounded-xl px-3 py-1.5 text-sm" placeholder="Search name/email">
+   <select id="afB" onchange="App.attFilter()" class="border rounded-xl px-3 py-1.5 text-sm"><option value="">All batches</option>${BATCHES.map(b=>`<option value="${b.id}" ${f.batch===b.id?'selected':''}>${esc(b.en)}</option>`).join('')}</select>
+   <button onclick="App.exportCSV()" class="px-3 py-1.5 rounded-xl border text-sm">⬇ CSV</button></div>
+   <div class="scroll-x"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b"><th class="py-2 pr-2">Started</th><th class="pr-2">Student</th><th class="pr-2">Batch</th><th class="pr-2">Score</th><th class="pr-2">Accuracy</th><th class="pr-2">Sources</th><th class="pr-2">Submitted</th></tr></thead><tbody>
+   ${atts.map(a=>{const s=attemptStats(a);return `<tr class="border-b last:border-0"><td class="py-2 pr-2 whitespace-nowrap">${fmtDate(a.startedAt)}</td><td class="pr-2">${esc(a.name)}<div class="text-xs text-slate-500">${esc(a.email)}</div></td>
+     <td class="pr-2">${esc(batchById(a.batch)?.en||a.batch)}</td><td class="pr-2 font-semibold">${s.correct}/${s.total}</td><td class="pr-2">${s.acc}%</td><td class="pr-2 text-xs">${a.counts?.google||0} G · ${a.counts?.engine||0} E</td>
+     <td class="pr-2 whitespace-nowrap">${a.status==='submitted'?fmtDate(a.submittedAt):'<span class="text-amber-600">In progress</span>'}</td></tr>`;}).join('')||'<tr><td colspan="7" class="py-3 text-slate-500">No attempts recorded.</td></tr>'}
+   </tbody></table></div></div>`;
+}
+function adminSettings(){
+  const c=getAdmin();const gb=Object.keys(getGBank()).length;
+  return `<div class="grid lg:grid-cols-2 gap-4">
+   <div class="rounded-2xl bg-white border p-5"><h3 class="font-bold mb-3">Change Admin Passcode</h3>
+     <div class="space-y-3 text-sm"><input id="pCur" type="password" class="w-full border rounded-xl px-3 py-2" placeholder="Current passcode">
+     <input id="pNew" type="password" class="w-full border rounded-xl px-3 py-2" placeholder="New passcode (min 6 chars)">
+     <input id="pNew2" type="password" class="w-full border rounded-xl px-3 py-2" placeholder="Confirm new passcode">
+     <button onclick="App.changePass()" class="w-full py-2.5 rounded-xl bg-slate-900 text-white font-semibold">Update Passcode</button></div></div>
+   <div class="rounded-2xl bg-white border p-5"><h3 class="font-bold mb-1">Google Search Grounding (Gemini API)</h3>
+     <p class="text-xs text-slate-500 mb-3">Questions are generated with the Gemini API using the <code>google_search</code> grounding tool. Without a key, the offline syllabus engine is used. Local bank: <b>${LOCAL_BANK.length}</b> · Google bank: <b>${gb}</b></p>
+     <div class="space-y-3 text-sm"><input id="gKey" type="password" value="${esc(c.geminiKey)}" class="w-full border rounded-xl px-3 py-2" placeholder="Gemini API key (AIza…)">
+     <input id="gModel" value="${esc(c.model)}" class="w-full border rounded-xl px-3 py-2" placeholder="Model, e.g. gemini-2.5-flash">
+     <label class="flex items-center gap-2"><input id="gAuto" type="checkbox" ${c.autoFetch?'checked':''}> Auto-fetch fresh Google questions on every new attempt</label>
+     <label class="block">Questions per fetch (5–50)<input id="gCount" type="number" min="5" max="50" value="${c.fetchCount}" class="mt-1 w-full border rounded-xl px-3 py-2"></label>
+     <div class="flex gap-2"><button onclick="App.saveGoogle()" class="flex-1 py-2.5 rounded-xl bg-blue-700 text-white font-semibold">Save</button><button onclick="App.testGoogle()" class="flex-1 py-2.5 rounded-xl border font-semibold">Test Fetch (5 Qs)</button></div>
+     <p class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2">⚠ The key is stored in this browser’s localStorage and is visible to anyone with access to this device/site. In Google Cloud Console, restrict it by HTTP referrer to your GitHub Pages domain and set a usage quota.</p></div></div>
+   <div class="rounded-2xl bg-white border p-5"><h3 class="font-bold mb-3">Backup & Restore</h3>
+     <p class="text-xs text-slate-500 mb-3">All data lives in this browser’s localStorage. Export regularly, and import on another device to move data.</p>
+     <div class="flex gap-2 text-sm"><button onclick="App.exportData()" class="flex-1 py-2.5 rounded-xl border font-semibold">⬇ Export JSON</button>
+     <label class="flex-1 py-2.5 rounded-xl border font-semibold text-center cursor-pointer">⬆ Import JSON<input type="file" accept="application/json" class="hidden" onchange="App.importData(this)"></label></div></div>
+   <div class="rounded-2xl bg-white border p-5"><h3 class="font-bold mb-3">Deploy on GitHub Pages</h3>
+     <ol class="list-decimal pl-5 text-sm space-y-1.5 text-slate-700">
+      <li>Create a new public repository on GitHub (e.g. <code>pe-mock-tests</code>).</li>
+      <li>Upload this single <code>index.html</code> to the repository root and commit.</li>
+      <li>Open <b>Settings → Pages</b>. Under “Build and deployment”, choose <b>Deploy from a branch</b>, branch <b>main</b>, folder <b>/ (root)</b>, then Save.</li>
+      <li>Wait 1–2 minutes; your site will be live at <code>https://&lt;username&gt;.github.io/&lt;repo&gt;/</code>.</li>
+      <li>Restrict your Gemini API key to that URL (HTTP referrer) before entering it above.</li>
+      <li>Change the starter passcode <code>ADITYA_ADMIN</code> immediately after first login.</li></ol>
+     <p class="text-[11px] text-slate-500 mt-3">Note: GitHub Pages is static hosting. Students, coupons and attempts are saved per browser/device; the admin sees records created on the same browser (use Backup & Restore to merge data manually).</p></div>
+  </div>`;
+}
+
+/* =====================================================================
+   ACTIONS
+   ===================================================================== */
+const App={
+  go(v){S.view=v;render();},
+  setLang(l){S.lang=l;render();},
+  login(){
+    const name=$('#lgName').value.trim(),email=$('#lgEmail').value.trim().toLowerCase(),phoneRaw=$('#lgPhone').value.trim();
+    const phone=phoneRaw.replace(/[\s-]/g,'');
+    if(name.length<2) return toast('Please enter your full name / कृपया पूरा नाम लिखें','error');
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return toast('Please enter a valid email / वैध ईमेल लिखें','error');
+    if(!/^(\+?91)?[6-9]\d{9}$/.test(phone)) return toast('Enter a valid 10-digit Indian mobile number / वैध 10 अंकों का मोबाइल नंबर लिखें','error');
+    const st=getStudents();const ex=st[email];
+    st[email]={name,email,phone,created:ex?.created||Date.now(),lastLogin:Date.now(),unlocked:ex?.unlocked||[]};
+    setStudents(st);LS.set(K.session,email);
+    toast(ex?`Welcome back, ${name}! / पुनः स्वागत है`:`Registered successfully! / पंजीकरण सफल`,'success');
+    S.view='portal';render();
+  },
+  logout(){LS.del(K.session);S.view='login';render();toast('Logged out / लॉगआउट हो गया');},
+  redeem(bid){
+    const u=curUser();if(!u)return;
+    const code=($('#cp-'+bid)?.value||'').trim().toUpperCase();
+    if(!code) return toast('Enter a coupon code / कूपन कोड लिखें','error');
+    const cs=getCoupons();const c=cs.find(x=>x.code===code);
+    if(!c) return toast('Invalid coupon / अमान्य कूपन','error');
+    if(!c.enabled) return toast('This coupon is disabled / यह कूपन निष्क्रिय है','error');
+    if(c.maxUses&&c.used>=c.maxUses) return toast('Coupon usage limit reached / कूपन की सीमा समाप्त','error');
+    if(c.scope!=='any'&&c.scope!==bid) return toast(`This coupon is only valid for ${batchById(c.scope)?.en} / यह कूपन केवल उसी मॉक के लिए है`,'error');
+    const st=getStudents();const s=st[u.email];
+    if(s.unlocked.includes(bid)) return toast('Already unlocked / पहले से अनलॉक','info');
+    s.unlocked.push(bid);setStudents(st);c.used++;setCoupons(cs);
+    const lg=getULog();lg.push({t:Date.now(),email:u.email,name:u.name,batch:bid,code,action:'Coupon unlock'});setULog(lg);
+    toast(`🔓 ${batchById(bid).en} unlocked! Other mocks remain locked.`,'success');render();
+  },
+  async fetchGoogle(){
+    const u=curUser();if(!u||S.fetching)return;
+    const bid=$('#gfBatch').value;const cfg=getAdmin();
+    S.fetching=true;loading(true,'🔎 Fetching fresh, Google-Search-grounded questions…<br><span class="hi">गूगल सर्च आधारित नए प्रश्न लाए जा रहे हैं…</span>');
+    try{const add=await fetchFromGoogle(bid,cfg.fetchCount,u.email);loading(false);
+      toast(add.length?`✅ ${add.length} new non-repeating Google-grounded questions added / नए प्रश्न जोड़े गए`:'Google returned only questions you have already seen or duplicates — none added.',add.length?'success':'warn',5000);}
+    catch(e){loading(false);toast(googleErrMsg(e),'warn',6500);}
+    S.fetching=false;render();
+  },
+  async startMock(bid){
+    const u=curUser();if(!u)return;
+    if(!u.unlocked.includes(bid)) return toast('This mock is locked. Use a coupon. / यह मॉक लॉक है।','error');
+    const atts=getAttempts();const act=atts.find(a=>a.email===u.email&&a.batch===bid&&a.status==='active');
+    if(act) return App.openExam(act.id);
+    const cfg=getAdmin();
+    if(cfg.geminiKey&&cfg.autoFetch){
+      loading(true,'🔎 Sourcing fresh questions from Google for this attempt…<br><span class="hi">इस प्रयास के लिए गूगल से नए प्रश्न…</span>');
+      try{const add=await fetchFromGoogle(bid,cfg.fetchCount,u.email);if(add.length)toast(`🔎 ${add.length} fresh Google-grounded questions sourced`,'success');}
+      catch(e){toast(googleErrMsg(e),'warn',6000);}
+      loading(false);
+    }
+    loading(true,'Building your 100-question mock (zero repeats)…<br><span class="hi">आपका 100 प्रश्नों का मॉक तैयार हो रहा है…</span>');
+    await new Promise(r=>setTimeout(r,30));
+    const sel=selectQuestions(u.email,bid,100);loading(false);
+    if(!sel.length){modal(`<h3 class="text-lg font-bold mb-2">No fresh questions left</h3><p class="text-sm text-slate-600 mb-4">You have already seen every question in the bank. To guarantee zero repetition, no question can be shown twice. ${cfg.geminiKey?'Use “Fetch Fresh Questions from Google” to add more.':'Ask the admin to enable Google Search grounding to source more questions.'}<br><span class="hi">सभी प्रश्न देखे जा चुके हैं। शून्य पुनरावृत्ति हेतु कोई प्रश्न दोबारा नहीं दिखाया जाएगा।</span></p><div class="text-right"><button onclick="closeModal()" class="px-4 py-2 rounded-lg bg-blue-700 text-white">OK</button></div>`);return;}
+    if(sel.length<100){const ok=await confirmModal('Fewer than 100 fresh questions',`Only <b>${sel.length}</b> never-seen questions remain for you. Start a ${sel.length}-question mock now (still zero repeats)?<br><span class="hi">केवल ${sel.length} नए प्रश्न शेष हैं। क्या अभी शुरू करें?</span>`,'Start / शुरू करें');if(!ok)return;}
+    const g=sel.filter(q=>q.src==='google').length;
+    const a={id:uid('att'),email:u.email,name:u.name,phone:u.phone,batch:bid,qids:sel.map(q=>q.id),answers:{},cur:0,startedAt:Date.now(),status:'active',counts:{google:g,engine:sel.length-g}};
+    markSeen(u.email,bid,sel);
+    const all=getAttempts();all.push(a);if(!setAttempts(all))return;
+    toast(`🟢 ${sel.length} fresh, never-seen questions loaded (${g} Google · ${sel.length-g} engine)`,'success',4500);
+    App.openExam(a.id);
+  },
+  openExam(id){S.examId=id;S.view='exam';render();},
+  openResult(id){S.resultId=id;S.view='result';render();},
+  goto(i){
+    const all=getAttempts();const a=all.find(x=>x.id===S.examId);if(!a||i<0||i>=a.qids.length)return;
+    a.cur=i;setAttempts(all);render();
+  },
+  answer(k){
+    const all=getAttempts();const a=all.find(x=>x.id===S.examId);if(!a||a.status!=='active')return;
+    const i=a.cur||0;if(a.answers[i]!==undefined)return;
+    a.answers[i]=k;setAttempts(all);
+    render();
+  },
+  async submitExam(){
+    const all=getAttempts();const a=all.find(x=>x.id===S.examId);if(!a)return;
+    const st=attemptStats(a);
+    const ok=await confirmModal('Submit test? / टेस्ट जमा करें?',`Attempted <b>${st.attempted}</b> of ${st.total}. Unattempted: <b>${st.unattempted}</b>. You cannot change answers after submitting.`,'Submit / जमा करें');
+    if(!ok)return;
+    const all2=getAttempts();const a2=all2.find(x=>x.id===S.examId);
+    a2.status='submitted';a2.submittedAt=Date.now();const s2=attemptStats(a2);a2.score=s2.correct;a2.accuracy=s2.acc;
+    setAttempts(all2);toast('Test submitted! / टेस्ट जमा हो गया!','success');App.openResult(a2.id);
+  },
+  /* ---- admin ---- */
+  adminLogin(){
+    const p=$('#admPass').value;
+    if(p===getAdmin().passcode){sessionStorage.setItem('pe_admin_ok','1');toast('Welcome, Admin','success');S.view='admin';render();}
+    else toast('Incorrect passcode / गलत पासकोड','error');
+  },
+  adminLogout(){sessionStorage.removeItem('pe_admin_ok');S.view=curUser()?'portal':'login';render();},
+  adminTab(t){S.adminTab=t;render();},
+  genCode(){const ch='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='PE-';for(let i=0;i<6;i++)s+=ch[Math.floor(Math.random()*ch.length)];$('#cCode').value=s;},
+  createCoupon(){
+    const code=$('#cCode').value.trim().toUpperCase();const scope=$('#cScope').value;const max=Math.max(0,parseInt($('#cMax').value||'0',10)||0);const note=$('#cNote').value.trim();
+    if(!/^[A-Z0-9_-]{4,24}$/.test(code)) return toast('Code must be 4–24 letters/digits (-, _ allowed)','error');
+    const cs=getCoupons();if(cs.some(c=>c.code===code)) return toast('Coupon already exists','error');
+    cs.push({code,scope,maxUses:max,used:0,enabled:true,note,created:Date.now()});setCoupons(cs);toast('Coupon created: '+code,'success');render();
+  },
+  toggleCoupon(i){const cs=getCoupons();cs[i].enabled=!cs[i].enabled;setCoupons(cs);toast(`Coupon ${cs[i].enabled?'enabled':'disabled'}`,'success');render();},
+  async deleteCoupon(i){const cs=getCoupons();if(!await confirmModal('Delete coupon?',`Delete <b>${esc(cs[i].code)}</b>? Existing unlocks stay active.`,'Delete',true))return;cs.splice(i,1);setCoupons(cs);toast('Coupon deleted','success');render();},
+  toggleAccess(email,bid){
+    const st=getStudents();const s=st[email];if(!s)return;const on=s.unlocked.includes(bid);
+    s.unlocked=on?s.unlocked.filter(x=>x!==bid):[...s.unlocked,bid];setStudents(st);
+    const lg=getULog();lg.push({t:Date.now(),email,name:s.name,batch:bid,code:'',action:on?'Admin revoke':'Admin grant'});setULog(lg);
+    toast(`${on?'Revoked':'Granted'}: ${batchById(bid).en} for ${s.name}`,'success');render();
+  },
+  async deleteStudent(email){
+    if(!await confirmModal('Delete student?',`Remove <b>${esc(email)}</b> and their attempts? Their no-repeat history will be kept so questions never repeat if they register again.`,'Delete',true))return;
+    const st=getStudents();delete st[email];setStudents(st);setAttempts(getAttempts().filter(a=>a.email!==email));
+    if(LS.get(K.session,null)===email)LS.del(K.session);toast('Student deleted','success');render();
+  },
+  attFilter(){S.attFilter={q:$('#afQ').value,batch:$('#afB').value};const pos=$('#afQ').selectionStart;render();const el=$('#afQ');if(el){el.focus();try{el.setSelectionRange(pos,pos);}catch(e){}}},
+  exportCSV(){
+    const rows=[['Started','Submitted','Name','Email','Phone','Batch','Correct','Wrong','Unattempted','Total','Accuracy%','Google Qs','Engine Qs','Status']];
+    getAttempts().forEach(a=>{const s=attemptStats(a);rows.push([new Date(a.startedAt).toISOString(),a.submittedAt?new Date(a.submittedAt).toISOString():'',a.name,a.email,a.phone||'',batchById(a.batch)?.en||a.batch,s.correct,s.wrong,s.unattempted,s.total,s.acc,a.counts?.google||0,a.counts?.engine||0,a.status]);});
+    download('attempt-records.csv',rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n'),'text/csv');
+  },
+  changePass(){
+    const c=getAdmin();const cur=$('#pCur').value,n=$('#pNew').value,n2=$('#pNew2').value;
+    if(cur!==c.passcode) return toast('Current passcode is incorrect','error');
+    if(n.length<6) return toast('New passcode must be at least 6 characters','error');
+    if(n!==n2) return toast('Passcodes do not match','error');
+    c.passcode=n;setAdmin(c);toast('Passcode updated','success');render();
+  },
+  saveGoogle(){
+    const c=getAdmin();c.geminiKey=$('#gKey').value.trim();c.model=$('#gModel').value.trim()||'gemini-2.5-flash';c.autoFetch=$('#gAuto').checked;
+    c.fetchCount=Math.min(50,Math.max(5,parseInt($('#gCount').value||'25',10)||25));setAdmin(c);toast('Google grounding settings saved','success');render();
+  },
+  async testGoogle(){
+    App.saveGoogle();loading(true,'Testing Google Search grounding…');
+    try{const add=await fetchFromGoogle('dsssb',5,null);loading(false);toast(`✅ Connection OK — ${add.length} new questions stored in the Google bank`,'success',5000);}
+    catch(e){loading(false);toast(googleErrMsg(e),'error',7000);}
+    render();
+  },
+  exportData(){
+    const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('pe_'))o[k]=localStorage.getItem(k);}
+    download(`pe-portal-backup-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(o),'application/json');
+  },
+  importData(inp){
+    const f=inp.files[0];if(!f)return;const r=new FileReader();
+    r.onload=async()=>{try{const o=JSON.parse(r.result);if(typeof o!=='object'||!o)throw 0;
+      if(!await confirmModal('Import backup?','This overwrites matching data on this device.','Import',true))return;
+      Object.entries(o).forEach(([k,v])=>{if(k.startsWith('pe_')&&typeof v==='string')localStorage.setItem(k,v);});toast('Backup imported','success');render();}
+      catch(e){toast('Invalid backup file','error');}};
+    r.readAsText(f);
+  }
+};
+function download(name,text,type){const blob=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);}
+window.App=App;window.closeModal=closeModal;window.curUser=curUser;
+
+/* keyboard shortcuts in exam */
+document.addEventListener('keydown',e=>{
+  if(S.view!=='exam'||$('#modal').innerHTML)return;
+  if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName))return;
+  const m={a:0,b:1,c:2,d:3,'1':0,'2':1,'3':2,'4':3}[e.key.toLowerCase()];
+  if(m!==undefined){App.answer(m);return;}
+  const a=getAttempts().find(x=>x.id===S.examId);if(!a)return;
+  if(e.key==='ArrowRight')App.goto((a.cur||0)+1);
+  if(e.key==='ArrowLeft')App.goto((a.cur||0)-1);
+});
+
+/* =====================================================================
+   BOOT
+   ===================================================================== */
+seedDefaults();
+S.view=curUser()?'portal':'login';
+render();
+</script>
+</body>
+</html>
